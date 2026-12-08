@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="220" viewBox="0 0 680 220" fill="none">
+  <rect width="680" height="220" rx="12" fill="#18181b" stroke="#303038" stroke-width="1.5"/>
+  <rect x="28" y="42" width="180" height="136" rx="8" fill="#23232b" stroke="#3d3d4a"/>
+  <text x="118" y="72" text-anchor="middle" fill="#a899ff" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">Vault Disk (.md)</text>
+  <text x="118" y="104" text-anchor="middle" fill="#c8c8d0" font-family="Consolas, monospace" font-size="12">Welcome.md</text>
+  <text x="118" y="126" text-anchor="middle" fill="#c8c8d0" font-family="Consolas, monospace" font-size="12">Math &amp; Tables.md</text>
+  <text x="118" y="148" text-anchor="middle" fill="#9a9aa6" font-family="Consolas, monospace" font-size="12">assets/diagram.svg</text>
+
+  <path d="M214 110 H248" stroke="#7c6cf0" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="246,105 256,110 246,115" fill="#7c6cf0"/>
+
+  <rect x="260" y="42" width="170" height="136" rx="8" fill="#23232b" stroke="#3d3d4a"/>
+  <text x="345" y="72" text-anchor="middle" fill="#a899ff" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">Electron Main</text>
+  <text x="345" y="104" text-anchor="middle" fill="#c8c8d0" font-family="Segoe UI, sans-serif" font-size="12">Atomic Write + Hash</text>
+  <text x="345" y="126" text-anchor="middle" fill="#c8c8d0" font-family="Segoe UI, sans-serif" font-size="12">In-Memory Index</text>
+  <text x="345" y="148" text-anchor="middle" fill="#c8c8d0" font-family="Segoe UI, sans-serif" font-size="12">vault-asset:// Protocol</text>
+
+  <path d="M436 110 H470" stroke="#7c6cf0" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="468,105 478,110 468,115" fill="#7c6cf0"/>
+
+  <rect x="482" y="42" width="170" height="136" rx="8" fill="#23232b" stroke="#3d3d4a"/>
+  <text x="567" y="72" text-anchor="middle" fill="#a899ff" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">CodeMirror 6</text>
+  <text x="567" y="104" text-anchor="middle" fill="#c8c8d0" font-family="Segoe UI, sans-serif" font-size="12">Live Preview + KaTeX</text>
+  <text x="567" y="126" text-anchor="middle" fill="#c8c8d0" font-family="Segoe UI, sans-serif" font-size="12">Wiki Links &amp; Tags</text>
+  <text x="567" y="148" text-anchor="middle" fill="#c8c8d0" font-family="Segoe UI, sans-serif" font-size="12">ClearType Crisp Text</text>
+</svg>

@@ -1,0 +1,134 @@
+:root {
+  --font-ui: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-system: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-yahei: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", "Consolas", "Microsoft YaHei UI", monospace;
+
+  --editor-font-family: var(--font-system);
+  --editor-font-size: 15px;
+  --editor-line-height: 25px;
+  --editor-max-width: 760px;
+}
+
+:root[data-theme='dark'] {
+  --bg-titlebar: #141414;
+  --bg-sidebar: #181818;
+  --bg-editor: #1e1e1e;
+  --bg-elevated: #242429;
+  --bg-hover: #2a2a31;
+  --bg-active: #302d46;
+  --bg-code: #16161a;
+  --bg-card: #19191d;
+  --bg-table-head: #222228;
+  --bg-table-stripe: #1b1b20;
+
+  --text-primary: #dadada;
+  --text-secondary: #9d9da6;
+  --text-muted: #6e6e78;
+
+  --accent: #9e8cfc;
+  --accent-hover: #b4a5ff;
+  --accent-subtle: rgba(158, 140, 252, 0.16);
+  --accent-border: rgba(158, 140, 252, 0.42);
+
+  --tag-bg: rgba(158, 140, 252, 0.14);
+  --tag-text: #c2b6ff;
+  --highlight-bg: rgba(250, 204, 21, 0.24);
+
+  --border-subtle: #26262c;
+  --border-strong: #383842;
+  --selection-bg: rgba(158, 140, 252, 0.26);
+
+  --danger: #ef6b73;
+  --danger-bg: rgba(239, 107, 115, 0.14);
+  --warning: #e5b567;
+  --warning-bg: rgba(229, 181, 103, 0.14);
+  --success: #73c991;
+
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.58);
+}
+
+:root[data-theme='light'] {
+  --bg-titlebar: #ebebef;
+  --bg-sidebar: #f5f5f7;
+  --bg-editor: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: #eaecef;
+  --bg-active: #ece9fd;
+  --bg-code: #f4f5f8;
+  --bg-card: #f8f8fb;
+  --bg-table-head: #f2f3f7;
+  --bg-table-stripe: #fafafd;
+
+  --text-primary: #1f1f24;
+  --text-secondary: #5c5e68;
+  --text-muted: #8a8d98;
+
+  --accent: #6c5ce7;
+  --accent-hover: #5849d6;
+  --accent-subtle: rgba(108, 92, 231, 0.12);
+  --accent-border: rgba(108, 92, 231, 0.35);
+
+  --tag-bg: rgba(108, 92, 231, 0.1);
+  --tag-text: #5849d6;
+  --highlight-bg: rgba(254, 240, 138, 0.72);
+
+  --border-subtle: #e3e4e8;
+  --border-strong: #cdd0d8;
+  --selection-bg: rgba(108, 92, 231, 0.18);
+
+  --danger: #d93025;
+  --danger-bg: rgba(217, 48, 37, 0.1);
+  --warning: #b45309;
+  --warning-bg: rgba(180, 83, 9, 0.1);
+  --success: #1a7f37;
+
+  --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.14);
+  --shadow-modal: 0 18px 48px rgba(15, 23, 42, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+/* Crisp custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
