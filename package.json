@@ -10,7 +10,8 @@
     "start": "electron .",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "node scripts/run-tests.mjs",
-    "pack:source": "node scripts/pack-source.mjs"
+    "pack:source": "node scripts/pack-source.mjs",
+    "pack:gitingest": "node scripts/pack-gitingest.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
