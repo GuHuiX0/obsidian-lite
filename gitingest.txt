@@ -902,7 +902,7 @@ const outFile = path.join(rootDir, 'gitingest.txt')
 
 const EXCLUDED_DIRS = new Set(['node_modules', 'out', 'dist', '.git', '.vite'])
 const EXCLUDED_EXTS = new Set(['.zip', '.exe', '.tsbuildinfo'])
-const EXCLUDED_FILES = new Set(['pnpm-lock.yaml', 'gitingest.txt', 'Thumbs.db', '.DS_Store'])
+const EXCLUDED_FILES = new Set(['pnpm-lock.yaml', 'gitingest.txt', 'AI_DEPLOY_INSTRUCTION.md', 'Thumbs.db', '.DS_Store'])
 
 function collectRelFiles(dir, prefix = '', acc = []) {
   const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
