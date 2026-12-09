@@ -10,6 +10,8 @@ import {
   resolveWikiTarget,
   stripCodeAndFrontmatter
 } from '@shared/markdownParser'
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 import {
   type EditorCallbacks,
   editorCallbacksFacet,
@@ -45,6 +47,7 @@ class FrontmatterWidget extends WidgetType {
   constructor(
     private readonly fm: FrontmatterResult,
     private readonly noteRelPath: string,
+    private readonly language: UILanguage,
     private readonly callbacks: EditorCallbacks
   ) {
     super()
@@ -54,11 +57,13 @@ class FrontmatterWidget extends WidgetType {
     return (
       this.fm.raw === other.fm.raw &&
       this.fm.error === other.fm.error &&
-      this.noteRelPath === other.noteRelPath
+      this.noteRelPath === other.noteRelPath &&
+      this.language === other.language
     )
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const t = getMessages(this.language).editor
     const card = document.createElement('div')
     card.className = 'cm-md-frontmatter-card'
 
@@ -72,20 +77,20 @@ class FrontmatterWidget extends WidgetType {
     toggleBtn.type = 'button'
     toggleBtn.className = 'cm-md-fm-toggle'
     const entries = Object.entries(this.fm.data)
-    toggleBtn.textContent = `${isCollapsed ? '▸' : '▾'} Properties (${entries.length})`
+    toggleBtn.textContent = `${isCollapsed ? '▸' : '▾'} ${t.properties(entries.length)}`
     toggleBtn.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
       const next = !(frontmatterCollapsedByNote.get(this.noteRelPath) ?? false)
       frontmatterCollapsedByNote.set(this.noteRelPath, next)
       card.classList.toggle('is-collapsed', next)
-      toggleBtn.textContent = `${next ? '▸' : '▾'} Properties (${entries.length})`
+      toggleBtn.textContent = `${next ? '▸' : '▾'} ${t.properties(entries.length)}`
     })
 
     const editBtn = document.createElement('button')
     editBtn.type = 'button'
     editBtn.className = 'cm-md-fm-edit'
-    editBtn.textContent = 'Edit YAML'
+    editBtn.textContent = t.editYaml
     editBtn.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
@@ -104,7 +109,7 @@ class FrontmatterWidget extends WidgetType {
     if (this.fm.error) {
       const errEl = document.createElement('div')
       errEl.className = 'cm-md-fm-error'
-      errEl.textContent = `YAML parse warning: ${this.fm.error}`
+      errEl.textContent = t.yamlError(this.fm.error)
       card.appendChild(errEl)
     }
 
@@ -114,7 +119,7 @@ class FrontmatterWidget extends WidgetType {
     if (entries.length === 0 && !this.fm.error) {
       const empty = document.createElement('div')
       empty.className = 'cm-md-fm-empty'
-      empty.textContent = 'No properties'
+      empty.textContent = t.noProperties
       body.appendChild(empty)
     } else {
       for (const [key, val] of entries) {
@@ -408,19 +413,25 @@ class TableWidget extends WidgetType {
 class DisplayMathWidget extends WidgetType {
   constructor(
     private readonly latex: string,
-    private readonly from: number
+    private readonly from: number,
+    private readonly language: UILanguage
   ) {
     super()
   }
 
   eq(other: DisplayMathWidget): boolean {
-    return this.latex === other.latex && this.from === other.from
+    return (
+      this.latex === other.latex &&
+      this.from === other.from &&
+      this.language === other.language
+    )
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const t = getMessages(this.language).editor
     const el = document.createElement('div')
     el.className = 'cm-md-math-block'
-    el.title = '点击编辑 LaTeX 公式'
+    el.title = t.clickEditLatex
     el.innerHTML = katex.renderToString(this.latex, {
       displayMode: true,
       throwOnError: false
@@ -450,7 +461,8 @@ class ImageEmbedWidget extends WidgetType {
     private readonly width: number | undefined,
     private readonly noteRelPath: string,
     private readonly resolvedAttachment: string | null,
-    private readonly lineFrom: number
+    private readonly lineFrom: number,
+    private readonly language: UILanguage
   ) {
     super()
   }
@@ -462,11 +474,13 @@ class ImageEmbedWidget extends WidgetType {
       this.width === other.width &&
       this.noteRelPath === other.noteRelPath &&
       this.resolvedAttachment === other.resolvedAttachment &&
-      this.lineFrom === other.lineFrom
+      this.lineFrom === other.lineFrom &&
+      this.language === other.language
     )
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const t = getMessages(this.language).editor
     const figure = document.createElement('figure')
     figure.className = 'cm-md-image-embed'
 
@@ -486,7 +500,7 @@ class ImageEmbedWidget extends WidgetType {
     if (isUnsafe) {
       const fallback = document.createElement('div')
       fallback.className = 'cm-md-image-missing'
-      fallback.textContent = `不支持的图片协议: ${this.rawTarget}`
+      fallback.textContent = t.unsupportedImg(this.rawTarget)
       fallback.addEventListener('mousedown', focusSource)
       figure.appendChild(fallback)
       return figure
@@ -508,7 +522,7 @@ class ImageEmbedWidget extends WidgetType {
     const fallback = document.createElement('div')
     fallback.className = 'cm-md-image-missing'
     fallback.style.display = 'none'
-    fallback.textContent = `未找到图片: ${this.rawTarget}`
+    fallback.textContent = t.missingImg(this.rawTarget)
 
     img.addEventListener('error', () => {
       img.style.display = 'none'
@@ -602,7 +616,7 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
     if (!selectionIntersects(state, fm.from, fm.to)) {
       decorations.push(
         Decoration.replace({
-          widget: new FrontmatterWidget(fm, ctx.noteRelPath, callbacks),
+          widget: new FrontmatterWidget(fm, ctx.noteRelPath, ctx.language, callbacks),
           block: true
         }).range(fm.from, fm.to)
       )
@@ -654,7 +668,7 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
         if (!selectionIntersects(state, line.from, line.to)) {
           decorations.push(
             Decoration.replace({
-              widget: new DisplayMathWidget(latex, line.from),
+              widget: new DisplayMathWidget(latex, line.from, ctx.language),
               block: true
             }).range(line.from, line.to)
           )
@@ -677,7 +691,7 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
       if (!selectionIntersects(state, from, to)) {
         decorations.push(
           Decoration.replace({
-            widget: new DisplayMathWidget(latex, from),
+            widget: new DisplayMathWidget(latex, from, ctx.language),
             block: true
           }).range(from, to)
         )
@@ -710,7 +724,8 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
             parsed.width,
             ctx.noteRelPath,
             resolvedAtt,
-            line.from
+            line.from,
+            ctx.language
           ),
           block: true
         }).range(line.from, line.to)

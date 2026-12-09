@@ -9,18 +9,23 @@ import { QuickSwitcher } from './components/QuickSwitcher'
 import { SettingsPopover } from './components/SettingsPopover'
 import { Sidebar, type SidebarTab } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
+import { VaultSwitcherModal } from './components/VaultSwitcherModal'
 import type { EditorCallbacks } from './editor/editorState'
 import { MarkdownEditor, type MarkdownEditorHandle } from './editor/MarkdownEditor'
 import { useVault } from './hooks/useVault'
+import { getMessages } from './i18n'
 
 export function App() {
   const editorRef = useRef<MarkdownEditorHandle | null>(null)
   const vault = useVault(editorRef)
+  const language = vault.settings.language
+  const m = getMessages(language)
 
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('files')
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false)
+  const [vaultSwitcherOpen, setVaultSwitcherOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<ContextMenuTarget | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -97,7 +102,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       const mod = e.ctrlKey || e.metaKey
-      if (mod && e.key.toLowerCase() === 'o') {
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault()
+        setVaultSwitcherOpen((v) => !v)
+      } else if (mod && e.key.toLowerCase() === 'o') {
         e.preventDefault()
         if (vault.vaultPath) setQuickSwitcherOpen((v) => !v)
       } else if (mod && e.key.toLowerCase() === 'e') {
@@ -139,6 +147,7 @@ export function App() {
   return (
     <div className="app-shell">
       <TitleBar
+        language={language}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         canGoBack={vault.canGoBack}
@@ -162,6 +171,7 @@ export function App() {
       <div className="workspace-body">
         {vault.vaultPath && (
           <Sidebar
+            language={language}
             visible={sidebarOpen}
             activeTab={sidebarTab}
             onTabChange={setSidebarTab}
@@ -181,7 +191,7 @@ export function App() {
             onRenameItem={vault.handleRenameItem}
             onRequestDelete={(relPath, kind) => setDeleteTarget({ relPath, kind })}
             onOpenContextMenu={setContextMenu}
-            onSwitchVault={() => void vault.pickAndOpenVault()}
+            onOpenVaultSwitcher={() => setVaultSwitcherOpen(true)}
             externalCreateCommand={createCmd}
             externalRenameCommand={renameCmd}
           />
@@ -190,6 +200,7 @@ export function App() {
         <main className="editor-pane">
           {vault.conflict && (
             <ConflictBanner
+              language={language}
               relPath={vault.conflict.relPath}
               onKeepMine={() => void vault.resolveConflictKeepMine()}
               onReloadDisk={vault.resolveConflictReloadDisk}
@@ -198,7 +209,7 @@ export function App() {
 
           {vault.loading ? (
             <div className="empty-state">
-              <div style={{ color: 'var(--text-muted)' }}>正在加载 Vault...</div>
+              <div style={{ color: 'var(--text-muted)' }}>{m.loadingVault}</div>
             </div>
           ) : vault.vaultPath && vault.activeNote ? (
             <div className="editor-main-area">
@@ -209,6 +220,7 @@ export function App() {
                 loadVersion={vault.activeNote.loadVersion}
                 initialScrollTop={vault.getCachedScroll(vault.activeNote.relPath)}
                 theme={vault.settings.theme}
+                language={language}
                 livePreview={vault.settings.livePreview}
                 index={vault.index}
                 callbacks={editorCallbacks}
@@ -217,6 +229,7 @@ export function App() {
                 onScrollChange={vault.handleScrollChange}
               />
               <BacklinksPanel
+                language={language}
                 backlinks={vault.backlinks}
                 onOpenBacklink={(relPath, line) =>
                   void vault.openNote(relPath, { scrollToLine: line })
@@ -225,9 +238,11 @@ export function App() {
             </div>
           ) : (
             <EmptyState
+              language={language}
               hasVault={Boolean(vault.vaultPath)}
               recentVaults={vault.recentVaults}
               onPickVault={() => void vault.pickAndOpenVault()}
+              onOpenVaultSwitcher={() => setVaultSwitcherOpen(true)}
               onOpenRecentVault={(p) => void vault.openVault(p)}
               onCreateFirstNote={() => triggerCreate('file', '')}
             />
@@ -237,6 +252,7 @@ export function App() {
 
       {contextMenu && (
         <ContextMenu
+          language={language}
           target={contextMenu}
           onClose={() => setContextMenu(null)}
           onNewNote={(dir) => triggerCreate('file', dir)}
@@ -254,23 +270,37 @@ export function App() {
 
       {quickSwitcherOpen && (
         <QuickSwitcher
+          language={language}
           notes={vault.index.notes}
           onClose={() => setQuickSwitcherOpen(false)}
           onOpenNote={(relPath) => void vault.openNote(relPath)}
           onCreateNote={(name) => {
-            const check = validateFileName(name)
+            const check = validateFileName(name, language)
             if (!check.valid) {
-              vault.addToast(check.error ?? '文件名无效', true)
+              vault.addToast(check.error ?? m.toasts.invalidFilename, true)
               return
             }
             void window.vaultApi.createNote('', name).then((res) => {
               if (res.ok && res.relPath) {
                 void vault.openNote(res.relPath)
               } else {
-                vault.addToast(res.error ?? '创建失败', true)
+                vault.addToast(res.error ?? m.toasts.createNoteFailed, true)
               }
             })
           }}
+        />
+      )}
+
+      {vaultSwitcherOpen && (
+        <VaultSwitcherModal
+          language={language}
+          currentVaultPath={vault.vaultPath}
+          recentVaults={vault.recentVaults}
+          onClose={() => setVaultSwitcherOpen(false)}
+          onOpenVault={vault.openVault}
+          onPickAndOpenVault={vault.pickAndOpenVault}
+          onCreateVault={vault.createVault}
+          onRemoveRecentVault={vault.removeRecentVault}
         />
       )}
 
@@ -284,9 +314,14 @@ export function App() {
 
       {deleteTarget && (
         <ConfirmDialog
-          title={deleteTarget.kind === 'folder' ? '删除文件夹？' : '删除笔记？'}
-          description={`将 "${deleteTarget.relPath}" 移至系统回收站（可在回收站恢复）。`}
-          confirmLabel="移至回收站"
+          language={language}
+          title={
+            deleteTarget.kind === 'folder'
+              ? m.confirm.deleteFolderTitle
+              : m.confirm.deleteNoteTitle
+          }
+          description={m.confirm.deleteDesc(deleteTarget.relPath)}
+          confirmLabel={m.confirm.deleteConfirm}
           danger
           onCancel={() => setDeleteTarget(null)}
           onConfirm={() => {

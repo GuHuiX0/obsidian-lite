@@ -14,6 +14,7 @@ import type {
 } from '@shared/types'
 import { EMPTY_INDEX_SNAPSHOT } from '@renderer/editor/editorState'
 import type { MarkdownEditorHandle } from '@renderer/editor/MarkdownEditor'
+import { getMessages } from '@renderer/i18n'
 
 export type SaveStatus = 'saved' | 'saving' | 'dirty' | 'conflict'
 
@@ -38,6 +39,7 @@ export interface ToastMessage {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  language: 'zh',
   fontFamily: 'system',
   fontSize: 15,
   editorMaxWidth: 760,
@@ -107,6 +109,9 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
   const pendingScrollLineRef = useRef<number | null>(null)
   const toastSeqRef = useRef(1)
 
+  const settingsLangRef = useRef(settings.language)
+  settingsLangRef.current = settings.language
+
   const addToast = useCallback((message: string, isError = false) => {
     const id = toastSeqRef.current++
     setToasts((prev) => [...prev, { id, message, isError }])
@@ -118,6 +123,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
   const applyThemeAndTypography = useCallback((s: AppSettings) => {
     const root = document.documentElement
     root.dataset.theme = s.theme
+    root.lang = s.language === 'en' ? 'en' : 'zh-CN'
     const familyVar =
       s.fontFamily === 'yahei'
         ? 'var(--font-yahei)'
@@ -197,7 +203,10 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
         return false
       }
 
-      addToast(`保存失败: ${res.error ?? '未知错误'}`, true)
+      addToast(
+        getMessages(settingsLangRef.current).toasts.saveFailed(res.error ?? 'Unknown error'),
+        true
+      )
       setSaveStatus('dirty')
       return false
     },
@@ -254,7 +263,12 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
         }
         return true
       } catch (err) {
-        addToast(`无法打开笔记: ${err instanceof Error ? err.message : String(err)}`, true)
+        addToast(
+          getMessages(settingsLangRef.current).toasts.openNoteFailed(
+            err instanceof Error ? err.message : String(err)
+          ),
+          true
+        )
         return false
       }
     },
@@ -360,16 +374,15 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const openVault = useCallback(
-    async (targetPath: string) => {
-      if (activeNoteRef.current && draftContentRef.current !== lastSavedContentRef.current) {
-        await flushSave()
-      }
-      const res = await window.vaultApi.openVault(targetPath)
-      if (!res.ok || !res.vaultPath) {
-        addToast(res.error ?? '打开 Vault 失败', true)
-        return
-      }
+  const applyOpenedVault = useCallback(
+    async (res: {
+      vaultPath?: string
+      tree?: FileTreeNode[]
+      index?: VaultIndexSnapshot
+      expandedFolders?: string[]
+      recentVaults?: string[]
+    }) => {
+      if (!res.vaultPath) return
       setVaultPath(res.vaultPath)
       setTree(res.tree ?? [])
       setIndex(res.index ?? EMPTY_INDEX_SNAPSHOT)
@@ -387,14 +400,52 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
         await openNote(first)
       }
     },
-    [addToast, flushSave, openNote]
+    [openNote]
   )
 
-  const pickAndOpenVault = useCallback(async () => {
+  const openVault = useCallback(
+    async (targetPath: string): Promise<boolean> => {
+      if (activeNoteRef.current && draftContentRef.current !== lastSavedContentRef.current) {
+        await flushSave()
+      }
+      const res = await window.vaultApi.openVault(targetPath)
+      if (!res.ok || !res.vaultPath) {
+        addToast(res.error ?? getMessages(settingsLangRef.current).toasts.openVaultFailed, true)
+        return false
+      }
+      await applyOpenedVault(res)
+      return true
+    },
+    [addToast, applyOpenedVault, flushSave]
+  )
+
+  const createVault = useCallback(
+    async (parentDir: string, name: string) => {
+      if (activeNoteRef.current && draftContentRef.current !== lastSavedContentRef.current) {
+        await flushSave()
+      }
+      const res = await window.vaultApi.createVault(parentDir, name)
+      if (!res.ok || !res.vaultPath) {
+        return res
+      }
+      await applyOpenedVault(res)
+      addToast(getMessages(settingsLangRef.current).toasts.createdVault(name.trim()))
+      return res
+    },
+    [addToast, applyOpenedVault, flushSave]
+  )
+
+  const removeRecentVault = useCallback(async (targetPath: string) => {
+    const next = await window.vaultApi.removeRecentVault(targetPath)
+    setRecentVaults(next)
+  }, [])
+
+  const pickAndOpenVault = useCallback(async (): Promise<boolean> => {
     const picked = await window.vaultApi.pickVaultFolder()
     if (picked) {
-      await openVault(picked)
+      return openVault(picked)
     }
+    return false
   }, [openVault])
 
   const handleEditorChange = useCallback(
@@ -415,7 +466,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
 
   const resolveConflictKeepMine = useCallback(async () => {
     await flushSave(true)
-    addToast('已覆盖为当前编辑器内容')
+    addToast(getMessages(settingsLangRef.current).toasts.overwroteMine)
   }, [addToast, flushSave])
 
   const resolveConflictReloadDisk = useCallback(() => {
@@ -434,7 +485,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
     )
     setConflict(null)
     setSaveStatus('saved')
-    addToast('已重新加载磁盘版本')
+    addToast(getMessages(settingsLangRef.current).toasts.reloadedDisk)
   }, [addToast, conflict])
 
   const toggleFolder = useCallback((relPath: string) => {
@@ -483,18 +534,19 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
       const clean = normalizeRelPath(target.replace(/^\.\//, ''))
       if (!clean) return
       const stemRaw = stripMdExtension(clean.split('/').pop() ?? '')
-      const validation = validateFileName(stemRaw)
+      const t = getMessages(settingsLangRef.current).toasts
+      const validation = validateFileName(stemRaw, settingsLangRef.current)
       if (!validation.valid) {
-        addToast(`无法创建笔记 "${target}": ${validation.error}`, true)
+        addToast(t.cannotCreateNote(target, validation.error ?? t.invalidFilename), true)
         return
       }
       const parentDir = dirnamePosix(clean)
       const res = await window.vaultApi.createNote(parentDir, stemRaw)
       if (!res.ok || !res.relPath) {
-        addToast(res.error ?? '创建笔记失败', true)
+        addToast(res.error ?? t.createNoteFailed, true)
         return
       }
-      addToast(`已创建笔记 ${res.relPath}`)
+      addToast(t.createdNote(res.relPath))
       await openNote(res.relPath)
     },
     [addToast, index.notes, openNote]
@@ -589,7 +641,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
       }))
 
       if ((res.updatedLinksCount ?? 0) > 0) {
-        addToast(`已重命名并同步更新 ${res.updatedLinksCount} 处 Wiki Link`)
+        addToast(getMessages(settingsLangRef.current).toasts.renamedWithLinks(res.updatedLinksCount!))
       }
       return res
     },
@@ -598,9 +650,10 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
 
   const handleDeleteItem = useCallback(
     async (relPath: string) => {
+      const t = getMessages(settingsLangRef.current).toasts
       const res = await window.vaultApi.deleteItem(relPath)
       if (!res.ok) {
-        addToast(res.error ?? '删除失败', true)
+        addToast(res.error ?? t.deleteFailed, true)
         return false
       }
       const current = activeNoteRef.current
@@ -615,7 +668,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
         draftContentRef.current = ''
         lastSavedContentRef.current = ''
       }
-      addToast('已移入系统 Recycle Bin')
+      addToast(t.movedToTrash)
       return true
     },
     [addToast]
@@ -647,6 +700,8 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
     canGoForward: history.idx >= 0 && history.idx < history.stack.length - 1,
     addToast,
     openVault,
+    createVault,
+    removeRecentVault,
     pickAndOpenVault,
     openNote,
     openWikiLink,

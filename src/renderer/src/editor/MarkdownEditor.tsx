@@ -7,7 +7,7 @@ import {
   useRef
 } from 'react'
 import { parseFrontmatter } from '@shared/markdownParser'
-import type { ThemeMode, VaultIndexSnapshot } from '@shared/types'
+import type { ThemeMode, UILanguage, VaultIndexSnapshot } from '@shared/types'
 import {
   type EditorCallbacks,
   editorCallbacksFacet,
@@ -51,6 +51,7 @@ interface MarkdownEditorProps {
   loadVersion: number
   initialScrollTop?: number
   theme: ThemeMode
+  language: UILanguage
   livePreview: boolean
   index: VaultIndexSnapshot
   callbacks: EditorCallbacks
@@ -67,6 +68,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       loadVersion,
       initialScrollTop = 0,
       theme,
+      language,
       livePreview,
       index,
       callbacks,
@@ -93,6 +95,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     indexRef.current = index
     const themeRef = useRef(theme)
     themeRef.current = theme
+    const languageRef = useRef(language)
+    languageRef.current = language
     const livePreviewRef = useRef(livePreview)
     livePreviewRef.current = livePreview
 
@@ -146,7 +150,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       view.dispatch({
         effects: setVaultContextEffect.of({
           index: indexRef.current,
-          noteRelPath: activePathRef.current
+          noteRelPath: activePathRef.current,
+          language: languageRef.current
         })
       })
 
@@ -192,7 +197,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       view.dispatch({
         effects: setVaultContextEffect.of({
           index: indexRef.current,
-          noteRelPath
+          noteRelPath,
+          language: languageRef.current
         })
       })
 
@@ -228,17 +234,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       })
     }, [callbacks])
 
-    // Sync vault index context
+    // Sync vault index context & language
     useEffect(() => {
       const view = viewRef.current
       if (!view) return
       view.dispatch({
         effects: setVaultContextEffect.of({
           index,
-          noteRelPath
+          noteRelPath,
+          language
         })
       })
-    }, [index, noteRelPath])
+    }, [index, noteRelPath, language])
 
     return <div ref={containerRef} className="editor-codemirror-host" />
   }

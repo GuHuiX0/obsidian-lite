@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { FolderOpen, FolderPlus, FilePlus, Pencil, Trash2 } from './Icons'
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 export interface ContextMenuTarget {
   x: number
@@ -9,6 +11,7 @@ export interface ContextMenuTarget {
 }
 
 interface ContextMenuProps {
+  language: UILanguage
   target: ContextMenuTarget
   onClose: () => void
   onNewNote: (parentRelDir: string) => void
@@ -19,6 +22,7 @@ interface ContextMenuProps {
 }
 
 export function ContextMenu({
+  language,
   target,
   onClose,
   onNewNote,
@@ -28,6 +32,7 @@ export function ContextMenu({
   onReveal
 }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const t = getMessages(language).contextMenu
 
   useEffect(() => {
     const onDown = (e: MouseEvent): void => {
@@ -74,7 +79,7 @@ export function ContextMenu({
         }}
       >
         <FilePlus size={14} />
-        <span>新建笔记</span>
+        <span>{t.newNote}</span>
       </button>
 
       <button
@@ -86,7 +91,7 @@ export function ContextMenu({
         }}
       >
         <FolderPlus size={14} />
-        <span>新建文件夹</span>
+        <span>{t.newFolder}</span>
       </button>
 
       {target.kind !== 'root' && (
@@ -101,7 +106,7 @@ export function ContextMenu({
             }}
           >
             <Pencil size={14} />
-            <span>重命名 (F2)</span>
+            <span>{t.rename}</span>
           </button>
 
           <button
@@ -113,7 +118,7 @@ export function ContextMenu({
             }}
           >
             <FolderOpen size={14} />
-            <span>在文件资源管理器中显示</span>
+            <span>{t.reveal}</span>
           </button>
 
           <div className="context-menu-sep" />
@@ -127,7 +132,7 @@ export function ContextMenu({
             }}
           >
             <Trash2 size={14} />
-            <span>删除 (移至回收站)</span>
+            <span>{t.delete}</span>
           </button>
         </>
       )}

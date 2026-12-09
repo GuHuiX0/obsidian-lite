@@ -39,6 +39,13 @@ describe('validateFileName', () => {
     assert.equal(validateFileName('nul.md').valid, false)
     assert.equal(validateFileName('Com1').valid, false)
     assert.equal(validateFileName('lpt9.txt').valid, false)
+
+    const enEmpty = validateFileName('', 'en')
+    assert.equal(enEmpty.valid, false)
+    assert.match(enEmpty.error ?? '', /empty/i)
+    const enReserved = validateFileName('CON.md', 'en')
+    assert.equal(enReserved.valid, false)
+    assert.match(enReserved.error ?? '', /reserved Windows/i)
   })
 })
 

@@ -1,4 +1,8 @@
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
+
 interface ConfirmDialogProps {
+  language: UILanguage
   title: string
   description: string
   confirmLabel?: string
@@ -8,13 +12,15 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
+  language,
   title,
   description,
-  confirmLabel = '确认',
+  confirmLabel,
   danger = false,
   onConfirm,
   onCancel
 }: ConfirmDialogProps) {
+  const t = getMessages(language).confirm
   return (
     <div
       className="modal-backdrop is-centered"
@@ -27,7 +33,7 @@ export function ConfirmDialog({
         <p className="confirm-desc">{description}</p>
         <div className="confirm-actions">
           <button type="button" className="btn-small" onClick={onCancel}>
-            取消
+            {t.cancel}
           </button>
           <button
             type="button"
@@ -35,7 +41,7 @@ export function ConfirmDialog({
             autoFocus
             onClick={onConfirm}
           >
-            {confirmLabel}
+            {confirmLabel ?? t.confirm}
           </button>
         </div>
       </div>

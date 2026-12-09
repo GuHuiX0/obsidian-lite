@@ -1,6 +1,7 @@
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { syntaxTree } from '@codemirror/language'
 import { resolveWikiTarget } from '@shared/markdownParser'
+import { getMessages } from '@renderer/i18n'
 import { vaultContextField } from './editorState'
 
 function isInCodeContext(context: CompletionContext): boolean {
@@ -91,9 +92,10 @@ export function wikiLinkCompletionSource(context: CompletionContext): Completion
     })
 
     for (const alias of note.aliases) {
+      const t = getMessages(ctx.language).editor
       options.push({
         label: alias,
-        detail: `Alias → ${note.stem}`,
+        detail: t.completionAliasPrefix(note.stem),
         type: 'variable',
         apply: (view, _completion, applyFrom, applyTo) => {
           const insertText = `${note.stem}|${alias}`
@@ -129,14 +131,15 @@ export function tagCompletionSource(context: CompletionContext): CompletionResul
   if (!match) return null
 
   const ctx = context.state.field(vaultContextField)
+  const t = getMessages(ctx.language).editor
   const queryLen = match[1].length
   const from = context.pos - queryLen
 
-  const options: Completion[] = ctx.index.allTags.map((t) => ({
-    label: `#${t.tag}`,
-    detail: `${t.count} 篇笔记`,
+  const options: Completion[] = ctx.index.allTags.map((item) => ({
+    label: `#${item.tag}`,
+    detail: t.completionNoteCount(item.count),
     type: 'keyword',
-    apply: t.tag
+    apply: item.tag
   }))
 
   return {

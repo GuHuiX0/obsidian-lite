@@ -21,6 +21,7 @@ import type {
 import {
   type PersistedAppConfig,
   pushRecentVault,
+  removeRecentVaultEntry,
   saveAppConfig
 } from './appConfig'
 import {
@@ -56,6 +57,10 @@ export class VaultController {
     return this.config
   }
 
+  private msg(zh: string, en: string): string {
+    return this.config.settings.language === 'en' ? en : zh
+  }
+
   private emitToRenderer(channel: string, payload: unknown): void {
     if (this.mainWindow && !this.mainWindow.isDestroyed()) {
       this.mainWindow.webContents.send(channel, payload)
@@ -67,10 +72,10 @@ export class VaultController {
     try {
       const st = await stat(resolved)
       if (!st.isDirectory()) {
-        return { ok: false, error: '所选路径不是有效文件夹' }
+        return { ok: false, error: this.msg('所选路径不是有效文件夹', 'Selected path is not a valid folder') }
       }
     } catch {
-      return { ok: false, error: '找不到该文件夹或无权访问' }
+      return { ok: false, error: this.msg('找不到该文件夹或无权访问', 'Folder not found or inaccessible') }
     }
 
     if (this.watcher) {
@@ -160,13 +165,14 @@ export class VaultController {
 
     ipcMain.handle('vault:pick-folder', async () => {
       const win = this.mainWindow
+      const title = this.msg('选择文件夹', 'Select Folder')
       const result = win
         ? await dialog.showOpenDialog(win, {
-            title: '选择 Obsidian Vault 文件夹',
+            title,
             properties: ['openDirectory', 'createDirectory']
           })
         : await dialog.showOpenDialog({
-            title: '选择 Obsidian Vault 文件夹',
+            title,
             properties: ['openDirectory', 'createDirectory']
           })
       if (result.canceled || result.filePaths.length === 0) {
@@ -177,6 +183,57 @@ export class VaultController {
 
     ipcMain.handle('vault:open', async (_event, targetPath: string) => {
       return this.openVault(targetPath)
+    })
+
+    ipcMain.handle(
+      'vault:create',
+      async (_event, parentDir: string, rawName: string): Promise<OpenVaultResult> => {
+        const name = rawName.trim()
+        const check = validateFileName(name, this.config.settings.language)
+        if (!check.valid) {
+          return { ok: false, error: check.error }
+        }
+        if (!parentDir || !parentDir.trim()) {
+          return { ok: false, error: this.msg('请先选择父文件夹', 'Please select a parent folder') }
+        }
+        const resolvedParent = path.resolve(parentDir)
+        try {
+          const pst = await stat(resolvedParent)
+          if (!pst.isDirectory()) {
+            return { ok: false, error: this.msg('父路径不是有效文件夹', 'Parent path is not a valid folder') }
+          }
+        } catch {
+          return { ok: false, error: this.msg('找不到父文件夹或无权访问', 'Parent folder not found or inaccessible') }
+        }
+
+        const targetPath = path.join(resolvedParent, name)
+        const exists = await stat(targetPath)
+          .then(() => true)
+          .catch(() => false)
+        if (exists) {
+          return {
+            ok: false,
+            error: this.msg(`文件夹 "${name}" 已存在`, `Folder "${name}" already exists`)
+          }
+        }
+
+        try {
+          await mkdir(targetPath, { recursive: false })
+          return this.openVault(targetPath)
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) }
+        }
+      }
+    )
+
+    ipcMain.handle('vault:remove-recent', async (_event, targetPath: string) => {
+      const resolved = path.resolve(targetPath)
+      this.config.recentVaults = removeRecentVaultEntry(this.config.recentVaults, resolved)
+      if (this.config.lastVault && path.resolve(this.config.lastVault).toLowerCase() === resolved.toLowerCase()) {
+        this.config.lastVault = this.config.recentVaults[0] ?? null
+      }
+      await saveAppConfig(this.config).catch(() => undefined)
+      return this.config.recentVaults
     })
 
     ipcMain.handle('vault:get-tree', async () => {
@@ -217,7 +274,7 @@ export class VaultController {
         forceOverwrite?: boolean
       ): Promise<SaveNoteResult> => {
         if (!this.vaultPath) {
-          return { ok: false, error: '尚未打开 Vault' }
+          return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
         }
         const norm = normalizeRelPath(relPath)
         const absPath = resolveSafeVaultPath(this.vaultPath, norm)
@@ -274,12 +331,12 @@ export class VaultController {
         initialContent?: string
       ): Promise<CreateItemResult> => {
         if (!this.vaultPath) {
-          return { ok: false, error: '尚未打开 Vault' }
+          return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
         }
 
         const trimmed = rawName.trim()
         const withoutExt = trimmed.toLowerCase().endsWith('.md') ? trimmed.slice(0, -3) : trimmed
-        const check = validateFileName(withoutExt)
+        const check = validateFileName(withoutExt, this.config.settings.language)
         if (!check.valid) {
           return { ok: false, error: check.error }
         }
@@ -299,7 +356,10 @@ export class VaultController {
             .then(() => true)
             .catch(() => false)
           if (exists) {
-            return { ok: false, error: `笔记 "${fileName}" 已存在` }
+            return {
+              ok: false,
+              error: this.msg(`笔记 "${fileName}" 已存在`, `Note "${fileName}" already exists`)
+            }
           }
 
           const body = initialContent ?? `# ${withoutExt}\n\n`
@@ -320,9 +380,9 @@ export class VaultController {
       'folder:create',
       async (_event, parentRelDir: string, rawName: string): Promise<CreateItemResult> => {
         if (!this.vaultPath) {
-          return { ok: false, error: '尚未打开 Vault' }
+          return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
         }
-        const check = validateFileName(rawName)
+        const check = validateFileName(rawName, this.config.settings.language)
         if (!check.valid) {
           return { ok: false, error: check.error }
         }
@@ -335,7 +395,10 @@ export class VaultController {
             .then(() => true)
             .catch(() => false)
           if (exists) {
-            return { ok: false, error: `文件夹 "${rawName}" 已存在` }
+            return {
+              ok: false,
+              error: this.msg(`文件夹 "${rawName}" 已存在`, `Folder "${rawName}" already exists`)
+            }
           }
           await mkdir(absPath, { recursive: false })
           const tree = await buildFileTree(this.vaultPath)
@@ -356,7 +419,7 @@ export class VaultController {
         updateLinks?: boolean
       ): Promise<RenameResult> => {
         if (!this.vaultPath) {
-          return { ok: false, error: '尚未打开 Vault' }
+          return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
         }
 
         const oldRel = normalizeRelPath(relPath)
@@ -366,7 +429,7 @@ export class VaultController {
         try {
           st = await stat(oldAbs)
         } catch {
-          return { ok: false, error: '目标不存在' }
+          return { ok: false, error: this.msg('目标不存在', 'Target does not exist') }
         }
 
         const parentDir = dirnamePosix(oldRel)
@@ -377,13 +440,13 @@ export class VaultController {
           const stemCheckInput = finalNewName.toLowerCase().endsWith('.md')
             ? finalNewName.slice(0, -3)
             : finalNewName
-          const validation = validateFileName(stemCheckInput)
+          const validation = validateFileName(stemCheckInput, this.config.settings.language)
           if (!validation.valid) {
             return { ok: false, error: validation.error }
           }
           finalNewName = `${stemCheckInput}.md`
         } else {
-          const validation = validateFileName(finalNewName)
+          const validation = validateFileName(finalNewName, this.config.settings.language)
           if (!validation.valid) {
             return { ok: false, error: validation.error }
           }
@@ -402,7 +465,10 @@ export class VaultController {
             .then(() => true)
             .catch(() => false)
           if (targetExists) {
-            return { ok: false, error: `"${finalNewName}" 已存在` }
+            return {
+              ok: false,
+              error: this.msg(`"${finalNewName}" 已存在`, `"${finalNewName}" already exists`)
+            }
           }
         }
 
@@ -482,7 +548,7 @@ export class VaultController {
 
     ipcMain.handle('item:delete', async (_event, relPath: string): Promise<DeleteResult> => {
       if (!this.vaultPath) {
-        return { ok: false, error: '尚未打开 Vault' }
+        return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
       }
       const norm = normalizeRelPath(relPath)
       try {

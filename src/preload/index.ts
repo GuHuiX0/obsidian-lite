@@ -20,6 +20,10 @@ const vaultApi: VaultApi = {
   getInitialState: () => ipcRenderer.invoke('vault:get-initial-state'),
   pickVaultFolder: () => ipcRenderer.invoke('vault:pick-folder'),
   openVault: (vaultPath: string) => ipcRenderer.invoke('vault:open', vaultPath),
+  createVault: (parentDir: string, name: string) =>
+    ipcRenderer.invoke('vault:create', parentDir, name),
+  removeRecentVault: (vaultPath: string) =>
+    ipcRenderer.invoke('vault:remove-recent', vaultPath),
   getTree: () => ipcRenderer.invoke('vault:get-tree'),
   getIndex: () => ipcRenderer.invoke('vault:get-index'),
   getBacklinks: (relPath: string) => ipcRenderer.invoke('vault:get-backlinks', relPath),

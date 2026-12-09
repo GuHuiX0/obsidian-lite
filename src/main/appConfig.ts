@@ -22,6 +22,7 @@ export interface PersistedAppConfig {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  language: 'zh',
   fontFamily: 'system',
   fontSize: 15,
   editorMaxWidth: 760,
@@ -83,6 +84,7 @@ export async function loadAppConfig(): Promise<PersistedAppConfig> {
     const parsed = JSON.parse(raw) as Partial<PersistedAppConfig>
     const settings: AppSettings = {
       theme: parsed.settings?.theme === 'light' ? 'light' : 'dark',
+      language: parsed.settings?.language === 'en' ? 'en' : 'zh',
       fontFamily:
         parsed.settings?.fontFamily === 'yahei' || parsed.settings?.fontFamily === 'mono'
           ? parsed.settings.fontFamily
@@ -138,4 +140,9 @@ export function pushRecentVault(recentVaults: string[], vaultPath: string): stri
   const norm = path.resolve(vaultPath)
   const filtered = recentVaults.filter((item) => item.toLowerCase() !== norm.toLowerCase())
   return [norm, ...filtered].slice(0, 8)
+}
+
+export function removeRecentVaultEntry(recentVaults: string[], targetPath: string): string[] {
+  const norm = path.resolve(targetPath)
+  return recentVaults.filter((item) => item.toLowerCase() !== norm.toLowerCase())
 }

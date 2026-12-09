@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Hash } from './Icons'
-import type { NoteMeta, TagTreeNode } from '@shared/types'
+import type { NoteMeta, TagTreeNode, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 interface TagPaneProps {
+  language: UILanguage
   tagTree: TagTreeNode[]
   notes: Record<string, NoteMeta>
   selectedTag: string | null
@@ -37,6 +39,7 @@ function findTagNode(nodes: TagTreeNode[], fullTag: string): TagTreeNode | null 
 }
 
 export function TagPane({
+  language,
   tagTree,
   notes,
   selectedTag,
@@ -45,6 +48,7 @@ export function TagPane({
 }: TagPaneProps) {
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const t = getMessages(language).tagPane
 
   const visibleTree = useMemo(
     () => filterTagNodes(tagTree, query.trim()),
@@ -109,7 +113,7 @@ export function TagPane({
         <input
           type="text"
           className="tag-search-input"
-          placeholder="过滤标签..."
+          placeholder={t.filterPlaceholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -118,7 +122,7 @@ export function TagPane({
       <div className="tag-tree-scroll">
         {visibleTree.length === 0 ? (
           <div className="tree-empty-hint">
-            {tagTree.length === 0 ? '当前 Vault 尚未包含 #tag' : '没有匹配的标签'}
+            {tagTree.length === 0 ? t.emptyVault : t.noMatch}
           </div>
         ) : (
           renderNodes(visibleTree, 0)
@@ -130,7 +134,7 @@ export function TagPane({
           <div className="tag-matches-header">
             <span>#{selectedNode.fullTag}</span>
             <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
-              {selectedNode.notes.length} 篇
+              {t.noteCount(selectedNode.notes.length)}
             </span>
           </div>
           <div className="tag-matches-list">

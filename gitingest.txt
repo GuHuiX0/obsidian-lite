@@ -35,7 +35,8 @@ Directory structure:
     │   │   │   │   ├── SettingsPopover.tsx
     │   │   │   │   ├── Sidebar.tsx
     │   │   │   │   ├── TagPane.tsx
-    │   │   │   │   └── TitleBar.tsx
+    │   │   │   │   ├── TitleBar.tsx
+    │   │   │   │   └── VaultSwitcherModal.tsx
     │   │   │   ├── editor/
     │   │   │   │   ├── codeHighlight.ts
     │   │   │   │   ├── completions.ts
@@ -52,6 +53,7 @@ Directory structure:
     │   │   │   │   ├── layout.css
     │   │   │   │   └── tokens.css
     │   │   │   ├── App.tsx
+    │   │   │   ├── i18n.ts
     │   │   │   └── main.tsx
     │   │   └── index.html
     │   └── shared/
@@ -138,7 +140,8 @@ FILE: README.md
 面向 Windows 11 的极简 Markdown 桌面笔记应用，基于 `Electron` + `React` + `TypeScript` + `CodeMirror 6` 构建，并经过极限精简，去除所有非必要第三方依赖：
 
 - **零冗余依赖**：构建采用原生 `esbuild` 脚本，测试采用 Node.js 内置 `node:test`，图标、frontmatter YAML 解析与代码块 syntax highlighting 均为内置纯 TS 实现（移除了 `electron-vite`、`vite`、`vitest`、`electron-builder`、`lucide-react`、`yaml` 与 `@codemirror/language-data`）。
-- **文件管理与交互流畅感**：Obsidian 风格左侧树形文件浏览器，支持子文件夹展开/折叠、当前打开笔记高亮与自动定位、inline 新建与重命名、键盘导航（方向键 / `Enter` / `F2` / `Delete`）、右键菜单与系统 `Recycle Bin` 安全删除。
+- **文件管理与交互流畅感**：Obsidian 风格左侧树形文件浏览器，支持子文件夹展开/折叠、当前打开笔记高亮与自动定位、inline 新建与重命名、键盘导航（方向键 / `Enter` / `F2` / `Delete`）、右键菜单、系统 `Recycle Bin` 安全删除、以及 Obsidian 风格 **Vault Switcher**（切换最近 Vault / 打开文件夹 / 一键新建空 Vault）。
+- **中英双语界面**：右上角设置面板支持实时切换 **中文 (简体)** / **English** 界面语言并持久化保存。
 - **CodeMirror 6 Live Preview**：支持标题（H1–H6）、粗体/斜体/删除线/高亮（`==...==`）、行内代码、代码块（语言标签、语法高亮与一键 Copy）、引用块、分割线、可点击切换的 task `checkbox`（`- [ ]` / `- [x]`）、GFM `table` 预览与单元格定位、Inline/Display `KaTeX` 数学公式、本地图片内联预览（`![[img.png]]` 与 `![alt](path)`）、以及可折叠 `YAML frontmatter` Properties 卡片。支持中文 `IME composition` 保护与 `Source Mode` 一键切换。
 - **Wiki Links & Tags**：内存级实时索引（无 database），支持 `[[Note]]` / `[[Note#Heading|Alias]]` 跳转与自动新建、`[[` 与 `#` `autocomplete`、右侧底部 `Linked mentions` backlinks 面板、重命名自动同步全库 `[[wiki link]]`、以及左侧嵌套 `#tag` 面板与点击过滤。
 - **数据可靠性与 Windows ClearType 渲染**：保存采用 `atomic write`（同目录临时文件 + `rename`）与 `SHA-256` 外部修改冲突保护；禁用会导致 `ClearType` 退化的半透明、`backdrop-filter` 与编辑器 `transform`，并锁定 100% WebView zoom 与 `Per-Monitor DPI` 支持。
@@ -155,6 +158,7 @@ FILE: README.md
 | 快捷键 | 功能 |
 | --- | --- |
 | `Ctrl+O` | 打开 Quick Switcher（搜索笔记名、路径或 `alias`，支持回车新建） |
+| `Ctrl+Shift+O` | 打开 Vault Switcher（切换 / 新建 Vault） |
 | `Ctrl+E` | 切换 `Live Preview` / `Source Mode` |
 | `Ctrl+S` | 立即保存当前笔记（默认也会在停止输入 600ms 后自动保存） |
 | `Ctrl+N` | 在左侧文件树新建笔记 |
@@ -779,6 +783,7 @@ export interface PersistedAppConfig {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  language: 'zh',
   fontFamily: 'system',
   fontSize: 15,
   editorMaxWidth: 760,
@@ -840,6 +845,7 @@ export async function loadAppConfig(): Promise<PersistedAppConfig> {
     const parsed = JSON.parse(raw) as Partial<PersistedAppConfig>
     const settings: AppSettings = {
       theme: parsed.settings?.theme === 'light' ? 'light' : 'dark',
+      language: parsed.settings?.language === 'en' ? 'en' : 'zh',
       fontFamily:
         parsed.settings?.fontFamily === 'yahei' || parsed.settings?.fontFamily === 'mono'
           ? parsed.settings.fontFamily
@@ -895,6 +901,11 @@ export function pushRecentVault(recentVaults: string[], vaultPath: string): stri
   const norm = path.resolve(vaultPath)
   const filtered = recentVaults.filter((item) => item.toLowerCase() !== norm.toLowerCase())
   return [norm, ...filtered].slice(0, 8)
+}
+
+export function removeRecentVaultEntry(recentVaults: string[], targetPath: string): string[] {
+  const norm = path.resolve(targetPath)
+  return recentVaults.filter((item) => item.toLowerCase() !== norm.toLowerCase())
 }
 
 
@@ -1147,6 +1158,7 @@ import type {
 import {
   type PersistedAppConfig,
   pushRecentVault,
+  removeRecentVaultEntry,
   saveAppConfig
 } from './appConfig'
 import {
@@ -1182,6 +1194,10 @@ export class VaultController {
     return this.config
   }
 
+  private msg(zh: string, en: string): string {
+    return this.config.settings.language === 'en' ? en : zh
+  }
+
   private emitToRenderer(channel: string, payload: unknown): void {
     if (this.mainWindow && !this.mainWindow.isDestroyed()) {
       this.mainWindow.webContents.send(channel, payload)
@@ -1193,10 +1209,10 @@ export class VaultController {
     try {
       const st = await stat(resolved)
       if (!st.isDirectory()) {
-        return { ok: false, error: '所选路径不是有效文件夹' }
+        return { ok: false, error: this.msg('所选路径不是有效文件夹', 'Selected path is not a valid folder') }
       }
     } catch {
-      return { ok: false, error: '找不到该文件夹或无权访问' }
+      return { ok: false, error: this.msg('找不到该文件夹或无权访问', 'Folder not found or inaccessible') }
     }
 
     if (this.watcher) {
@@ -1286,13 +1302,14 @@ export class VaultController {
 
     ipcMain.handle('vault:pick-folder', async () => {
       const win = this.mainWindow
+      const title = this.msg('选择文件夹', 'Select Folder')
       const result = win
         ? await dialog.showOpenDialog(win, {
-            title: '选择 Obsidian Vault 文件夹',
+            title,
             properties: ['openDirectory', 'createDirectory']
           })
         : await dialog.showOpenDialog({
-            title: '选择 Obsidian Vault 文件夹',
+            title,
             properties: ['openDirectory', 'createDirectory']
           })
       if (result.canceled || result.filePaths.length === 0) {
@@ -1303,6 +1320,57 @@ export class VaultController {
 
     ipcMain.handle('vault:open', async (_event, targetPath: string) => {
       return this.openVault(targetPath)
+    })
+
+    ipcMain.handle(
+      'vault:create',
+      async (_event, parentDir: string, rawName: string): Promise<OpenVaultResult> => {
+        const name = rawName.trim()
+        const check = validateFileName(name, this.config.settings.language)
+        if (!check.valid) {
+          return { ok: false, error: check.error }
+        }
+        if (!parentDir || !parentDir.trim()) {
+          return { ok: false, error: this.msg('请先选择父文件夹', 'Please select a parent folder') }
+        }
+        const resolvedParent = path.resolve(parentDir)
+        try {
+          const pst = await stat(resolvedParent)
+          if (!pst.isDirectory()) {
+            return { ok: false, error: this.msg('父路径不是有效文件夹', 'Parent path is not a valid folder') }
+          }
+        } catch {
+          return { ok: false, error: this.msg('找不到父文件夹或无权访问', 'Parent folder not found or inaccessible') }
+        }
+
+        const targetPath = path.join(resolvedParent, name)
+        const exists = await stat(targetPath)
+          .then(() => true)
+          .catch(() => false)
+        if (exists) {
+          return {
+            ok: false,
+            error: this.msg(`文件夹 "${name}" 已存在`, `Folder "${name}" already exists`)
+          }
+        }
+
+        try {
+          await mkdir(targetPath, { recursive: false })
+          return this.openVault(targetPath)
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) }
+        }
+      }
+    )
+
+    ipcMain.handle('vault:remove-recent', async (_event, targetPath: string) => {
+      const resolved = path.resolve(targetPath)
+      this.config.recentVaults = removeRecentVaultEntry(this.config.recentVaults, resolved)
+      if (this.config.lastVault && path.resolve(this.config.lastVault).toLowerCase() === resolved.toLowerCase()) {
+        this.config.lastVault = this.config.recentVaults[0] ?? null
+      }
+      await saveAppConfig(this.config).catch(() => undefined)
+      return this.config.recentVaults
     })
 
     ipcMain.handle('vault:get-tree', async () => {
@@ -1343,7 +1411,7 @@ export class VaultController {
         forceOverwrite?: boolean
       ): Promise<SaveNoteResult> => {
         if (!this.vaultPath) {
-          return { ok: false, error: '尚未打开 Vault' }
+          return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
         }
         const norm = normalizeRelPath(relPath)
         const absPath = resolveSafeVaultPath(this.vaultPath, norm)
@@ -1400,12 +1468,12 @@ export class VaultController {
         initialContent?: string
       ): Promise<CreateItemResult> => {
         if (!this.vaultPath) {
-          return { ok: false, error: '尚未打开 Vault' }
+          return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
         }
 
         const trimmed = rawName.trim()
         const withoutExt = trimmed.toLowerCase().endsWith('.md') ? trimmed.slice(0, -3) : trimmed
-        const check = validateFileName(withoutExt)
+        const check = validateFileName(withoutExt, this.config.settings.language)
         if (!check.valid) {
           return { ok: false, error: check.error }
         }
@@ -1425,7 +1493,10 @@ export class VaultController {
             .then(() => true)
             .catch(() => false)
           if (exists) {
-            return { ok: false, error: `笔记 "${fileName}" 已存在` }
+            return {
+              ok: false,
+              error: this.msg(`笔记 "${fileName}" 已存在`, `Note "${fileName}" already exists`)
+            }
           }
 
           const body = initialContent ?? `# ${withoutExt}\n\n`
@@ -1446,9 +1517,9 @@ export class VaultController {
       'folder:create',
       async (_event, parentRelDir: string, rawName: string): Promise<CreateItemResult> => {
         if (!this.vaultPath) {
-          return { ok: false, error: '尚未打开 Vault' }
+          return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
         }
-        const check = validateFileName(rawName)
+        const check = validateFileName(rawName, this.config.settings.language)
         if (!check.valid) {
           return { ok: false, error: check.error }
         }
@@ -1461,7 +1532,10 @@ export class VaultController {
             .then(() => true)
             .catch(() => false)
           if (exists) {
-            return { ok: false, error: `文件夹 "${rawName}" 已存在` }
+            return {
+              ok: false,
+              error: this.msg(`文件夹 "${rawName}" 已存在`, `Folder "${rawName}" already exists`)
+            }
           }
           await mkdir(absPath, { recursive: false })
           const tree = await buildFileTree(this.vaultPath)
@@ -1482,7 +1556,7 @@ export class VaultController {
         updateLinks?: boolean
       ): Promise<RenameResult> => {
         if (!this.vaultPath) {
-          return { ok: false, error: '尚未打开 Vault' }
+          return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
         }
 
         const oldRel = normalizeRelPath(relPath)
@@ -1492,7 +1566,7 @@ export class VaultController {
         try {
           st = await stat(oldAbs)
         } catch {
-          return { ok: false, error: '目标不存在' }
+          return { ok: false, error: this.msg('目标不存在', 'Target does not exist') }
         }
 
         const parentDir = dirnamePosix(oldRel)
@@ -1503,13 +1577,13 @@ export class VaultController {
           const stemCheckInput = finalNewName.toLowerCase().endsWith('.md')
             ? finalNewName.slice(0, -3)
             : finalNewName
-          const validation = validateFileName(stemCheckInput)
+          const validation = validateFileName(stemCheckInput, this.config.settings.language)
           if (!validation.valid) {
             return { ok: false, error: validation.error }
           }
           finalNewName = `${stemCheckInput}.md`
         } else {
-          const validation = validateFileName(finalNewName)
+          const validation = validateFileName(finalNewName, this.config.settings.language)
           if (!validation.valid) {
             return { ok: false, error: validation.error }
           }
@@ -1528,7 +1602,10 @@ export class VaultController {
             .then(() => true)
             .catch(() => false)
           if (targetExists) {
-            return { ok: false, error: `"${finalNewName}" 已存在` }
+            return {
+              ok: false,
+              error: this.msg(`"${finalNewName}" 已存在`, `"${finalNewName}" already exists`)
+            }
           }
         }
 
@@ -1608,7 +1685,7 @@ export class VaultController {
 
     ipcMain.handle('item:delete', async (_event, relPath: string): Promise<DeleteResult> => {
       if (!this.vaultPath) {
-        return { ok: false, error: '尚未打开 Vault' }
+        return { ok: false, error: this.msg('尚未打开 Vault', 'No vault is currently open') }
       }
       const norm = normalizeRelPath(relPath)
       try {
@@ -2153,6 +2230,10 @@ const vaultApi: VaultApi = {
   getInitialState: () => ipcRenderer.invoke('vault:get-initial-state'),
   pickVaultFolder: () => ipcRenderer.invoke('vault:pick-folder'),
   openVault: (vaultPath: string) => ipcRenderer.invoke('vault:open', vaultPath),
+  createVault: (parentDir: string, name: string) =>
+    ipcRenderer.invoke('vault:create', parentDir, name),
+  removeRecentVault: (vaultPath: string) =>
+    ipcRenderer.invoke('vault:remove-recent', vaultPath),
   getTree: () => ipcRenderer.invoke('vault:get-tree'),
   getIndex: () => ipcRenderer.invoke('vault:get-index'),
   getBacklinks: (relPath: string) => ipcRenderer.invoke('vault:get-backlinks', relPath),
@@ -2220,18 +2301,23 @@ import { QuickSwitcher } from './components/QuickSwitcher'
 import { SettingsPopover } from './components/SettingsPopover'
 import { Sidebar, type SidebarTab } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
+import { VaultSwitcherModal } from './components/VaultSwitcherModal'
 import type { EditorCallbacks } from './editor/editorState'
 import { MarkdownEditor, type MarkdownEditorHandle } from './editor/MarkdownEditor'
 import { useVault } from './hooks/useVault'
+import { getMessages } from './i18n'
 
 export function App() {
   const editorRef = useRef<MarkdownEditorHandle | null>(null)
   const vault = useVault(editorRef)
+  const language = vault.settings.language
+  const m = getMessages(language)
 
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('files')
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false)
+  const [vaultSwitcherOpen, setVaultSwitcherOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<ContextMenuTarget | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -2308,7 +2394,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       const mod = e.ctrlKey || e.metaKey
-      if (mod && e.key.toLowerCase() === 'o') {
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault()
+        setVaultSwitcherOpen((v) => !v)
+      } else if (mod && e.key.toLowerCase() === 'o') {
         e.preventDefault()
         if (vault.vaultPath) setQuickSwitcherOpen((v) => !v)
       } else if (mod && e.key.toLowerCase() === 'e') {
@@ -2350,6 +2439,7 @@ export function App() {
   return (
     <div className="app-shell">
       <TitleBar
+        language={language}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         canGoBack={vault.canGoBack}
@@ -2373,6 +2463,7 @@ export function App() {
       <div className="workspace-body">
         {vault.vaultPath && (
           <Sidebar
+            language={language}
             visible={sidebarOpen}
             activeTab={sidebarTab}
             onTabChange={setSidebarTab}
@@ -2392,7 +2483,7 @@ export function App() {
             onRenameItem={vault.handleRenameItem}
             onRequestDelete={(relPath, kind) => setDeleteTarget({ relPath, kind })}
             onOpenContextMenu={setContextMenu}
-            onSwitchVault={() => void vault.pickAndOpenVault()}
+            onOpenVaultSwitcher={() => setVaultSwitcherOpen(true)}
             externalCreateCommand={createCmd}
             externalRenameCommand={renameCmd}
           />
@@ -2401,6 +2492,7 @@ export function App() {
         <main className="editor-pane">
           {vault.conflict && (
             <ConflictBanner
+              language={language}
               relPath={vault.conflict.relPath}
               onKeepMine={() => void vault.resolveConflictKeepMine()}
               onReloadDisk={vault.resolveConflictReloadDisk}
@@ -2409,7 +2501,7 @@ export function App() {
 
           {vault.loading ? (
             <div className="empty-state">
-              <div style={{ color: 'var(--text-muted)' }}>正在加载 Vault...</div>
+              <div style={{ color: 'var(--text-muted)' }}>{m.loadingVault}</div>
             </div>
           ) : vault.vaultPath && vault.activeNote ? (
             <div className="editor-main-area">
@@ -2420,6 +2512,7 @@ export function App() {
                 loadVersion={vault.activeNote.loadVersion}
                 initialScrollTop={vault.getCachedScroll(vault.activeNote.relPath)}
                 theme={vault.settings.theme}
+                language={language}
                 livePreview={vault.settings.livePreview}
                 index={vault.index}
                 callbacks={editorCallbacks}
@@ -2428,6 +2521,7 @@ export function App() {
                 onScrollChange={vault.handleScrollChange}
               />
               <BacklinksPanel
+                language={language}
                 backlinks={vault.backlinks}
                 onOpenBacklink={(relPath, line) =>
                   void vault.openNote(relPath, { scrollToLine: line })
@@ -2436,9 +2530,11 @@ export function App() {
             </div>
           ) : (
             <EmptyState
+              language={language}
               hasVault={Boolean(vault.vaultPath)}
               recentVaults={vault.recentVaults}
               onPickVault={() => void vault.pickAndOpenVault()}
+              onOpenVaultSwitcher={() => setVaultSwitcherOpen(true)}
               onOpenRecentVault={(p) => void vault.openVault(p)}
               onCreateFirstNote={() => triggerCreate('file', '')}
             />
@@ -2448,6 +2544,7 @@ export function App() {
 
       {contextMenu && (
         <ContextMenu
+          language={language}
           target={contextMenu}
           onClose={() => setContextMenu(null)}
           onNewNote={(dir) => triggerCreate('file', dir)}
@@ -2465,23 +2562,37 @@ export function App() {
 
       {quickSwitcherOpen && (
         <QuickSwitcher
+          language={language}
           notes={vault.index.notes}
           onClose={() => setQuickSwitcherOpen(false)}
           onOpenNote={(relPath) => void vault.openNote(relPath)}
           onCreateNote={(name) => {
-            const check = validateFileName(name)
+            const check = validateFileName(name, language)
             if (!check.valid) {
-              vault.addToast(check.error ?? '文件名无效', true)
+              vault.addToast(check.error ?? m.toasts.invalidFilename, true)
               return
             }
             void window.vaultApi.createNote('', name).then((res) => {
               if (res.ok && res.relPath) {
                 void vault.openNote(res.relPath)
               } else {
-                vault.addToast(res.error ?? '创建失败', true)
+                vault.addToast(res.error ?? m.toasts.createNoteFailed, true)
               }
             })
           }}
+        />
+      )}
+
+      {vaultSwitcherOpen && (
+        <VaultSwitcherModal
+          language={language}
+          currentVaultPath={vault.vaultPath}
+          recentVaults={vault.recentVaults}
+          onClose={() => setVaultSwitcherOpen(false)}
+          onOpenVault={vault.openVault}
+          onPickAndOpenVault={vault.pickAndOpenVault}
+          onCreateVault={vault.createVault}
+          onRemoveRecentVault={vault.removeRecentVault}
         />
       )}
 
@@ -2495,9 +2606,14 @@ export function App() {
 
       {deleteTarget && (
         <ConfirmDialog
-          title={deleteTarget.kind === 'folder' ? '删除文件夹？' : '删除笔记？'}
-          description={`将 "${deleteTarget.relPath}" 移至系统回收站（可在回收站恢复）。`}
-          confirmLabel="移至回收站"
+          language={language}
+          title={
+            deleteTarget.kind === 'folder'
+              ? m.confirm.deleteFolderTitle
+              : m.confirm.deleteNoteTitle
+          }
+          description={m.confirm.deleteDesc(deleteTarget.relPath)}
+          confirmLabel={m.confirm.deleteConfirm}
           danger
           onCancel={() => setDeleteTarget(null)}
           onConfirm={() => {
@@ -2527,15 +2643,22 @@ FILE: src/renderer/src/components/BacklinksPanel.tsx
 ================================================
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, Link2 } from './Icons'
-import type { BacklinkItem } from '@shared/types'
+import type { BacklinkItem, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 interface BacklinksPanelProps {
+  language: UILanguage
   backlinks: BacklinkItem[]
   onOpenBacklink: (relPath: string, line: number) => void
 }
 
-export function BacklinksPanel({ backlinks, onOpenBacklink }: BacklinksPanelProps) {
+export function BacklinksPanel({
+  language,
+  backlinks,
+  onOpenBacklink
+}: BacklinksPanelProps) {
   const [expanded, setExpanded] = useState(false)
+  const t = getMessages(language).backlinks
 
   return (
     <section className="backlinks-panel">
@@ -2546,14 +2669,14 @@ export function BacklinksPanel({ backlinks, onOpenBacklink }: BacklinksPanelProp
       >
         {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         <Link2 size={13} />
-        <span>Linked mentions ({backlinks.length})</span>
+        <span>{t.header(backlinks.length)}</span>
       </button>
 
       {expanded && (
         <div className="backlinks-list">
           {backlinks.length === 0 ? (
             <div style={{ padding: '6px 8px', fontSize: 12, color: 'var(--text-muted)' }}>
-              暂无其他笔记引用当前页面
+              {t.empty}
             </div>
           ) : (
             backlinks.map((item, idx) => (
@@ -2565,7 +2688,7 @@ export function BacklinksPanel({ backlinks, onOpenBacklink }: BacklinksPanelProp
               >
                 <span className="backlink-source">
                   <span>{item.sourceStem}</span>
-                  <span className="backlink-line">Line {item.line}</span>
+                  <span className="backlink-line">{t.lineLabel(item.line)}</span>
                 </span>
                 <span className="backlink-snippet">{item.snippet}</span>
               </button>
@@ -2581,7 +2704,11 @@ export function BacklinksPanel({ backlinks, onOpenBacklink }: BacklinksPanelProp
 ================================================
 FILE: src/renderer/src/components/ConfirmDialog.tsx
 ================================================
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
+
 interface ConfirmDialogProps {
+  language: UILanguage
   title: string
   description: string
   confirmLabel?: string
@@ -2591,13 +2718,15 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
+  language,
   title,
   description,
-  confirmLabel = '确认',
+  confirmLabel,
   danger = false,
   onConfirm,
   onCancel
 }: ConfirmDialogProps) {
+  const t = getMessages(language).confirm
   return (
     <div
       className="modal-backdrop is-centered"
@@ -2610,7 +2739,7 @@ export function ConfirmDialog({
         <p className="confirm-desc">{description}</p>
         <div className="confirm-actions">
           <button type="button" className="btn-small" onClick={onCancel}>
-            取消
+            {t.cancel}
           </button>
           <button
             type="button"
@@ -2618,7 +2747,7 @@ export function ConfirmDialog({
             autoFocus
             onClick={onConfirm}
           >
-            {confirmLabel}
+            {confirmLabel ?? t.confirm}
           </button>
         </div>
       </div>
@@ -2630,28 +2759,34 @@ export function ConfirmDialog({
 ================================================
 FILE: src/renderer/src/components/ConflictBanner.tsx
 ================================================
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
+
 interface ConflictBannerProps {
+  language: UILanguage
   relPath: string
   onKeepMine: () => void
   onReloadDisk: () => void
 }
 
 export function ConflictBanner({
+  language,
   relPath,
   onKeepMine,
   onReloadDisk
 }: ConflictBannerProps) {
+  const t = getMessages(language).conflict
   return (
     <div className="conflict-banner" role="alert">
       <span className="conflict-banner-msg">
-        <strong>{relPath}</strong> 在外部已被修改，直接保存会覆盖磁盘内容。
+        <strong>{relPath}</strong> {t.messagePrefix}
       </span>
       <div className="conflict-banner-actions">
         <button type="button" className="btn-small" onClick={onReloadDisk}>
-          重新加载磁盘版本
+          {t.reloadDisk}
         </button>
         <button type="button" className="btn-small is-primary" onClick={onKeepMine}>
-          覆盖为当前内容
+          {t.overwriteMine}
         </button>
       </div>
     </div>
@@ -2664,6 +2799,8 @@ FILE: src/renderer/src/components/ContextMenu.tsx
 ================================================
 import { useEffect, useRef } from 'react'
 import { FolderOpen, FolderPlus, FilePlus, Pencil, Trash2 } from './Icons'
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 export interface ContextMenuTarget {
   x: number
@@ -2673,6 +2810,7 @@ export interface ContextMenuTarget {
 }
 
 interface ContextMenuProps {
+  language: UILanguage
   target: ContextMenuTarget
   onClose: () => void
   onNewNote: (parentRelDir: string) => void
@@ -2683,6 +2821,7 @@ interface ContextMenuProps {
 }
 
 export function ContextMenu({
+  language,
   target,
   onClose,
   onNewNote,
@@ -2692,6 +2831,7 @@ export function ContextMenu({
   onReveal
 }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const t = getMessages(language).contextMenu
 
   useEffect(() => {
     const onDown = (e: MouseEvent): void => {
@@ -2738,7 +2878,7 @@ export function ContextMenu({
         }}
       >
         <FilePlus size={14} />
-        <span>新建笔记</span>
+        <span>{t.newNote}</span>
       </button>
 
       <button
@@ -2750,7 +2890,7 @@ export function ContextMenu({
         }}
       >
         <FolderPlus size={14} />
-        <span>新建文件夹</span>
+        <span>{t.newFolder}</span>
       </button>
 
       {target.kind !== 'root' && (
@@ -2765,7 +2905,7 @@ export function ContextMenu({
             }}
           >
             <Pencil size={14} />
-            <span>重命名 (F2)</span>
+            <span>{t.rename}</span>
           </button>
 
           <button
@@ -2777,7 +2917,7 @@ export function ContextMenu({
             }}
           >
             <FolderOpen size={14} />
-            <span>在文件资源管理器中显示</span>
+            <span>{t.reveal}</span>
           </button>
 
           <div className="context-menu-sep" />
@@ -2791,7 +2931,7 @@ export function ContextMenu({
             }}
           >
             <Trash2 size={14} />
-            <span>删除 (移至回收站)</span>
+            <span>{t.delete}</span>
           </button>
         </>
       )}
@@ -2803,58 +2943,69 @@ export function ContextMenu({
 ================================================
 FILE: src/renderer/src/components/EmptyState.tsx
 ================================================
-import { FilePlus, FolderOpen } from './Icons'
+import { FilePlus, FolderOpen, FolderPlus } from './Icons'
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 interface EmptyStateProps {
+  language: UILanguage
   hasVault: boolean
   recentVaults: string[]
   onPickVault: () => void
+  onOpenVaultSwitcher: () => void
   onOpenRecentVault: (vaultPath: string) => void
   onCreateFirstNote: () => void
 }
 
 export function EmptyState({
+  language,
   hasVault,
   recentVaults,
   onPickVault,
+  onOpenVaultSwitcher,
   onOpenRecentVault,
   onCreateFirstNote
 }: EmptyStateProps) {
+  const t = getMessages(language).emptyState
   return (
     <div className="empty-state">
       <div className="empty-card">
         <h2 className="empty-title">
-          {hasVault ? '选择或新建一篇笔记' : '打开你的本地 Vault'}
+          {hasVault ? t.hasVaultTitle : t.noVaultTitle}
         </h2>
         <p className="empty-desc">
-          {hasVault
-            ? '从左侧文件树选择 .md 笔记，或使用 Ctrl+O 快速跳转、新建笔记。'
-            : '所有笔记均以标准 .md 文件保存在本地磁盘，无数据库、无云同步、开箱即写。'}
+          {hasVault ? t.hasVaultDesc : t.noVaultDesc}
         </p>
 
         <div className="empty-actions">
           {hasVault ? (
-            <button type="button" className="btn-primary" onClick={onCreateFirstNote}>
-              <FilePlus size={15} />
-              <span>新建笔记</span>
-            </button>
+            <>
+              <button type="button" className="btn-primary" onClick={onCreateFirstNote}>
+                <FilePlus size={15} />
+                <span>{t.newNote}</span>
+              </button>
+              <button type="button" className="btn-secondary" onClick={onOpenVaultSwitcher}>
+                <FolderOpen size={15} />
+                <span>{t.switchVault}</span>
+              </button>
+            </>
           ) : (
-            <button type="button" className="btn-primary" onClick={onPickVault}>
-              <FolderOpen size={15} />
-              <span>选择本地 Vault 文件夹</span>
-            </button>
-          )}
-          {hasVault && (
-            <button type="button" className="btn-secondary" onClick={onPickVault}>
-              <FolderOpen size={15} />
-              <span>切换 Vault</span>
-            </button>
+            <>
+              <button type="button" className="btn-primary" onClick={onPickVault}>
+                <FolderOpen size={15} />
+                <span>{t.openVault}</span>
+              </button>
+              <button type="button" className="btn-secondary" onClick={onOpenVaultSwitcher}>
+                <FolderPlus size={15} />
+                <span>{t.createVault}</span>
+              </button>
+            </>
           )}
         </div>
 
         {!hasVault && recentVaults.length > 0 && (
           <div className="recent-vaults">
-            <div className="recent-vaults-title">最近打开的 Vault</div>
+            <div className="recent-vaults-title">{t.recentVaults}</div>
             {recentVaults.map((v) => (
               <button
                 key={v}
@@ -2890,7 +3041,8 @@ import {
   FolderPlus
 } from './Icons'
 import { validateFileName } from '@shared/markdownParser'
-import type { FileTreeNode, RenameResult, TreeSortMode } from '@shared/types'
+import type { FileTreeNode, RenameResult, TreeSortMode, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 import type { ContextMenuTarget } from './ContextMenu'
 
 interface CreatingDraft {
@@ -2899,6 +3051,7 @@ interface CreatingDraft {
 }
 
 interface FileTreeProps {
+  language: UILanguage
   tree: FileTreeNode[]
   activeNoteRelPath: string | null
   expandedFolders: Set<string>
@@ -2980,6 +3133,7 @@ function flattenVisible(
 }
 
 export function FileTree({
+  language,
   tree,
   activeNoteRelPath,
   expandedFolders,
@@ -2995,6 +3149,7 @@ export function FileTree({
   externalCreateCommand,
   externalRenameCommand
 }: FileTreeProps) {
+  const t = getMessages(language).fileTree
   const [sortMode, setSortMode] = useState<TreeSortMode>('name-asc')
   const [focusedRelPath, setFocusedRelPath] = useState<string | null>(activeNoteRelPath)
   const [creating, setCreating] = useState<CreatingDraft | null>(null)
@@ -3048,7 +3203,7 @@ export function FileTree({
     }
     setRenamingRelPath(null)
     setCreating({ kind, parentRelDir })
-    setDraftName(kind === 'file' ? 'Untitled' : 'New Folder')
+    setDraftName(kind === 'file' ? t.defaultNoteName : t.defaultFolderName)
     setInlineError(null)
   }
 
@@ -3080,9 +3235,9 @@ export function FileTree({
           ? trimmed.slice(0, -3)
           : trimmed
 
-    const check = validateFileName(candidate)
+    const check = validateFileName(candidate, language)
     if (!check.valid) {
-      setInlineError(check.error ?? '名称无效')
+      setInlineError(check.error ?? t.invalidName)
       return
     }
 
@@ -3094,7 +3249,7 @@ export function FileTree({
             ? await onCreateNote(creating.parentRelDir, candidate)
             : await onCreateFolder(creating.parentRelDir, candidate)
         if (!res.ok) {
-          setInlineError(res.error ?? '创建失败')
+          setInlineError(res.error ?? t.createFailed)
           return
         }
         cancelInline()
@@ -3106,7 +3261,7 @@ export function FileTree({
       } else if (renamingRelPath) {
         const res = await onRenameItem(renamingRelPath, candidate)
         if (!res.ok) {
-          setInlineError(res.error ?? '重命名失败')
+          setInlineError(res.error ?? t.renameFailed)
           return
         }
         cancelInline()
@@ -3127,10 +3282,10 @@ export function FileTree({
 
   const sortTitle =
     sortMode === 'name-asc'
-      ? '排序：名称 A → Z'
+      ? t.sortAsc
       : sortMode === 'name-desc'
-        ? '排序：名称 Z → A'
-        : '排序：最近修改'
+        ? t.sortDesc
+        : t.sortMtime
 
   const handleTreeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (creating || renamingRelPath) return
@@ -3332,7 +3487,7 @@ export function FileTree({
           <button
             type="button"
             className="icon-btn"
-            title="新建笔记"
+            title={t.newNote}
             onClick={() => startCreate('file', '')}
           >
             <FilePlus size={15} />
@@ -3340,7 +3495,7 @@ export function FileTree({
           <button
             type="button"
             className="icon-btn"
-            title="新建文件夹"
+            title={t.newFolder}
             onClick={() => startCreate('folder', '')}
           >
             <FolderPlus size={15} />
@@ -3359,7 +3514,7 @@ export function FileTree({
           <button
             type="button"
             className="icon-btn"
-            title="全部折叠"
+            title={t.collapseAll}
             onClick={onCollapseAll}
           >
             <ChevronsDownUp size={15} />
@@ -3383,9 +3538,7 @@ export function FileTree({
         }}
       >
         {sortedTree.length === 0 && !creating ? (
-          <div className="tree-empty-hint">
-            当前 Vault 暂无 .md 笔记，点击左上角新建或右键创建。
-          </div>
+          <div className="tree-empty-hint">{t.emptyHint}</div>
         ) : (
           renderNodes(sortedTree, 0, '')
         )}
@@ -3679,9 +3832,11 @@ FILE: src/renderer/src/components/QuickSwitcher.tsx
 ================================================
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { validateFileName } from '@shared/markdownParser'
-import type { NoteMeta } from '@shared/types'
+import type { NoteMeta, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 interface QuickSwitcherProps {
+  language: UILanguage
   notes: Record<string, NoteMeta>
   onClose: () => void
   onOpenNote: (relPath: string) => void
@@ -3703,6 +3858,7 @@ function fuzzyScore(text: string, query: string): number {
 }
 
 export function QuickSwitcher({
+  language,
   notes,
   onClose,
   onOpenNote,
@@ -3711,6 +3867,7 @@ export function QuickSwitcher({
   const [query, setQuery] = useState('')
   const [selectedIdx, setSelectedIdx] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const t = getMessages(language).quickSwitcher
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -3741,7 +3898,7 @@ export function QuickSwitcher({
   const exactExists = results.some(
     (r) => r.meta.stem.toLowerCase() === trimmed.toLowerCase()
   )
-  const canCreate = trimmed.length > 0 && !exactExists && validateFileName(trimmed).valid
+  const canCreate = trimmed.length > 0 && !exactExists && validateFileName(trimmed, language).valid
   const totalCount = results.length + (canCreate ? 1 : 0)
 
   useEffect(() => {
@@ -3770,7 +3927,7 @@ export function QuickSwitcher({
           ref={inputRef}
           type="text"
           className="quick-switcher-input"
-          placeholder="搜索笔记名称、路径或 alias... (Enter 打开或新建)"
+          placeholder={t.placeholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -3799,7 +3956,7 @@ export function QuickSwitcher({
             >
               <span className="quick-switcher-stem">{item.meta.stem}</span>
               <span className="quick-switcher-folder">
-                {item.meta.folder || 'Vault root'}
+                {item.meta.folder || t.vaultRoot}
               </span>
             </button>
           ))}
@@ -3809,12 +3966,12 @@ export function QuickSwitcher({
               className={`quick-switcher-item${selectedIdx === results.length ? ' is-selected' : ''}`}
               onClick={() => handleSelect(results.length)}
             >
-              <span className="quick-switcher-stem">创建笔记: {trimmed}.md</span>
-              <span className="quick-switcher-folder">New note</span>
+              <span className="quick-switcher-stem">{t.createNote(trimmed)}</span>
+              <span className="quick-switcher-folder">{t.newNoteTag}</span>
             </button>
           )}
           {totalCount === 0 && (
-            <div className="tree-empty-hint">未找到匹配的笔记</div>
+            <div className="tree-empty-hint">{t.noMatch}</div>
           )}
         </div>
       </div>
@@ -3827,7 +3984,8 @@ export function QuickSwitcher({
 FILE: src/renderer/src/components/SettingsPopover.tsx
 ================================================
 import { useEffect, useRef } from 'react'
-import type { AppSettings, FontFamilyPreset, ThemeMode } from '@shared/types'
+import type { AppSettings, FontFamilyPreset, ThemeMode, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 interface SettingsPopoverProps {
   settings: AppSettings
@@ -3841,6 +3999,7 @@ export function SettingsPopover({
   onClose
 }: SettingsPopoverProps) {
   const popRef = useRef<HTMLDivElement | null>(null)
+  const t = getMessages(settings.language).settings
 
   useEffect(() => {
     const onDown = (e: MouseEvent): void => {
@@ -3861,35 +4020,48 @@ export function SettingsPopover({
 
   return (
     <div ref={popRef} className="settings-popover" role="dialog">
-      <div className="settings-title">外观与编辑器设置</div>
+      <div className="settings-title">{t.title}</div>
 
       <label className="setting-row">
-        <span>主题模式</span>
+        <span>{t.language}</span>
+        <select
+          className="setting-select"
+          data-testid="language-select"
+          value={settings.language}
+          onChange={(e) => onUpdate({ language: e.target.value as UILanguage })}
+        >
+          <option value="zh">中文 (简体)</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+
+      <label className="setting-row">
+        <span>{t.theme}</span>
         <select
           className="setting-select"
           value={settings.theme}
           onChange={(e) => onUpdate({ theme: e.target.value as ThemeMode })}
         >
-          <option value="dark">Obsidian Dark</option>
-          <option value="light">Obsidian Light</option>
+          <option value="dark">{t.themeDark}</option>
+          <option value="light">{t.themeLight}</option>
         </select>
       </label>
 
       <label className="setting-row">
-        <span>字体方案 (Windows 清晰度)</span>
+        <span>{t.fontFamily}</span>
         <select
           className="setting-select"
           value={settings.fontFamily}
           onChange={(e) => onUpdate({ fontFamily: e.target.value as FontFamilyPreset })}
         >
-          <option value="system">Segoe UI + 微软雅黑 UI</option>
-          <option value="yahei">微软雅黑 UI 优先</option>
-          <option value="mono">Cascadia Mono / Consolas</option>
+          <option value="system">{t.fontSystem}</option>
+          <option value="yahei">{t.fontYahei}</option>
+          <option value="mono">{t.fontMono}</option>
         </select>
       </label>
 
       <label className="setting-row">
-        <span>正文字号 ({settings.fontSize}px)</span>
+        <span>{t.fontSize(settings.fontSize)}</span>
         <div className="setting-range-group">
           <input
             type="range"
@@ -3903,7 +4075,7 @@ export function SettingsPopover({
       </label>
 
       <label className="setting-row">
-        <span>正文最大宽度 ({settings.editorMaxWidth}px)</span>
+        <span>{t.editorMaxWidth(settings.editorMaxWidth)}</span>
         <div className="setting-range-group">
           <input
             type="range"
@@ -3917,7 +4089,7 @@ export function SettingsPopover({
       </label>
 
       <label className="setting-row">
-        <span>重命名时同步更新 Wiki Link</span>
+        <span>{t.autoUpdateLinks}</span>
         <input
           type="checkbox"
           checked={settings.autoUpdateLinksOnRename}
@@ -3934,7 +4106,8 @@ FILE: src/renderer/src/components/Sidebar.tsx
 ================================================
 import { useEffect, useState } from 'react'
 import { Files, Hash } from './Icons'
-import type { FileTreeNode, RenameResult, VaultIndexSnapshot } from '@shared/types'
+import type { FileTreeNode, RenameResult, UILanguage, VaultIndexSnapshot } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 import type { ContextMenuTarget } from './ContextMenu'
 import { FileTree } from './FileTree'
 import { TagPane } from './TagPane'
@@ -3942,6 +4115,7 @@ import { TagPane } from './TagPane'
 export type SidebarTab = 'files' | 'tags'
 
 interface SidebarProps {
+  language: UILanguage
   visible: boolean
   activeTab: SidebarTab
   onTabChange: (tab: SidebarTab) => void
@@ -3967,7 +4141,7 @@ interface SidebarProps {
   onRenameItem: (relPath: string, newName: string) => Promise<RenameResult>
   onRequestDelete: (relPath: string, kind: 'file' | 'folder') => void
   onOpenContextMenu: (target: ContextMenuTarget) => void
-  onSwitchVault: () => void
+  onOpenVaultSwitcher: () => void
   externalCreateCommand?: { seq: number; kind: 'file' | 'folder'; parentRelDir: string } | null
   externalRenameCommand?: { seq: number; relPath: string } | null
 }
@@ -3975,6 +4149,7 @@ interface SidebarProps {
 const WIDTH_STORAGE_KEY = 'obsidian-lite:sidebar-width'
 
 export function Sidebar({
+  language,
   visible,
   activeTab,
   onTabChange,
@@ -3994,7 +4169,7 @@ export function Sidebar({
   onRenameItem,
   onRequestDelete,
   onOpenContextMenu,
-  onSwitchVault,
+  onOpenVaultSwitcher,
   externalCreateCommand,
   externalRenameCommand
 }: SidebarProps) {
@@ -4003,6 +4178,7 @@ export function Sidebar({
     return Number.isFinite(saved) && saved >= 180 && saved <= 460 ? saved : 260
   })
   const [dragging, setDragging] = useState(false)
+  const t = getMessages(language).sidebar
 
   useEffect(() => {
     if (!dragging) return
@@ -4022,7 +4198,9 @@ export function Sidebar({
 
   if (!visible) return null
 
-  const vaultName = vaultPath ? vaultPath.split(/[\\/]/).filter(Boolean).pop() ?? vaultPath : '未选择 Vault'
+  const vaultName = vaultPath
+    ? vaultPath.split(/[\\/]/).filter(Boolean).pop() ?? vaultPath
+    : t.noVault
 
   return (
     <>
@@ -4034,7 +4212,7 @@ export function Sidebar({
             onClick={() => onTabChange('files')}
           >
             <Files size={14} />
-            <span>文件</span>
+            <span>{t.filesTab}</span>
           </button>
           <button
             type="button"
@@ -4042,13 +4220,14 @@ export function Sidebar({
             onClick={() => onTabChange('tags')}
           >
             <Hash size={14} />
-            <span>标签 ({index.allTags.length})</span>
+            <span>{t.tagsTab(index.allTags.length)}</span>
           </button>
         </div>
 
         <div className="sidebar-panel-content">
           {activeTab === 'files' ? (
             <FileTree
+              language={language}
               tree={tree}
               activeNoteRelPath={activeNoteRelPath}
               expandedFolders={expandedFolders}
@@ -4066,6 +4245,7 @@ export function Sidebar({
             />
           ) : (
             <TagPane
+              language={language}
               tagTree={index.tagTree}
               notes={index.notes}
               selectedTag={selectedTag}
@@ -4079,8 +4259,8 @@ export function Sidebar({
           <span className="vault-name-label" title={vaultPath ?? ''}>
             {vaultName}
           </span>
-          <button type="button" className="vault-switch-btn" onClick={onSwitchVault}>
-            切换 Vault
+          <button type="button" className="vault-switch-btn" onClick={onOpenVaultSwitcher}>
+            {t.manageVaults}
           </button>
         </div>
       </aside>
@@ -4102,9 +4282,11 @@ FILE: src/renderer/src/components/TagPane.tsx
 ================================================
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Hash } from './Icons'
-import type { NoteMeta, TagTreeNode } from '@shared/types'
+import type { NoteMeta, TagTreeNode, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 interface TagPaneProps {
+  language: UILanguage
   tagTree: TagTreeNode[]
   notes: Record<string, NoteMeta>
   selectedTag: string | null
@@ -4139,6 +4321,7 @@ function findTagNode(nodes: TagTreeNode[], fullTag: string): TagTreeNode | null 
 }
 
 export function TagPane({
+  language,
   tagTree,
   notes,
   selectedTag,
@@ -4147,6 +4330,7 @@ export function TagPane({
 }: TagPaneProps) {
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const t = getMessages(language).tagPane
 
   const visibleTree = useMemo(
     () => filterTagNodes(tagTree, query.trim()),
@@ -4211,7 +4395,7 @@ export function TagPane({
         <input
           type="text"
           className="tag-search-input"
-          placeholder="过滤标签..."
+          placeholder={t.filterPlaceholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -4220,7 +4404,7 @@ export function TagPane({
       <div className="tag-tree-scroll">
         {visibleTree.length === 0 ? (
           <div className="tree-empty-hint">
-            {tagTree.length === 0 ? '当前 Vault 尚未包含 #tag' : '没有匹配的标签'}
+            {tagTree.length === 0 ? t.emptyVault : t.noMatch}
           </div>
         ) : (
           renderNodes(visibleTree, 0)
@@ -4232,7 +4416,7 @@ export function TagPane({
           <div className="tag-matches-header">
             <span>#{selectedNode.fullTag}</span>
             <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
-              {selectedNode.notes.length} 篇
+              {t.noteCount(selectedNode.notes.length)}
             </span>
           </div>
           <div className="tag-matches-list">
@@ -4274,9 +4458,12 @@ import {
   Square,
   X
 } from './Icons'
+import type { UILanguage } from '@shared/types'
 import type { SaveStatus } from '@renderer/hooks/useVault'
+import { getMessages } from '@renderer/i18n'
 
 interface TitleBarProps {
+  language: UILanguage
   sidebarOpen: boolean
   onToggleSidebar: () => void
   canGoBack: boolean
@@ -4294,6 +4481,7 @@ interface TitleBarProps {
 }
 
 export function TitleBar({
+  language,
   sidebarOpen,
   onToggleSidebar,
   canGoBack,
@@ -4309,16 +4497,18 @@ export function TitleBar({
   onToggleSettings,
   isMaximized
 }: TitleBarProps) {
+  const m = getMessages(language)
+  const t = m.titleBar
   const parts = activeNoteRelPath ? activeNoteRelPath.split('/') : []
 
   const saveLabel =
     saveStatus === 'saving'
-      ? '保存中...'
+      ? m.saveBadge.saving
       : saveStatus === 'dirty'
-        ? '未保存'
+        ? m.saveBadge.dirty
         : saveStatus === 'conflict'
-          ? '存在冲突'
-          : '已保存'
+          ? m.saveBadge.conflict
+          : m.saveBadge.saved
 
   return (
     <header className="titlebar">
@@ -4326,7 +4516,7 @@ export function TitleBar({
         <button
           type="button"
           className={`icon-btn${sidebarOpen ? ' is-active' : ''}`}
-          title="切换侧边栏 (Ctrl+\\)"
+          title={t.toggleSidebar}
           onClick={onToggleSidebar}
         >
           <PanelLeft size={15} />
@@ -4334,7 +4524,7 @@ export function TitleBar({
         <button
           type="button"
           className="icon-btn"
-          title="后退 (Alt+Left)"
+          title={t.back}
           disabled={!canGoBack}
           onClick={onGoBack}
         >
@@ -4343,7 +4533,7 @@ export function TitleBar({
         <button
           type="button"
           className="icon-btn"
-          title="前进 (Alt+Right)"
+          title={t.forward}
           disabled={!canGoForward}
           onClick={onGoForward}
         >
@@ -4359,14 +4549,19 @@ export function TitleBar({
                 const isLast = idx === parts.length - 1
                 const label = isLast ? part.replace(/\.md$/i, '') : part
                 return (
-                  <span key={`${part}-${idx}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span
+                    key={`${part}-${idx}`}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     {idx > 0 && <span className="breadcrumb-sep">/</span>}
                     <span className={`breadcrumb-part${isLast ? ' is-active' : ''}`}>{label}</span>
                   </span>
                 )
               })}
             </div>
-            <span className={`save-badge${saveStatus === 'dirty' || saveStatus === 'conflict' ? ' is-dirty' : ''}`}>
+            <span
+              className={`save-badge${saveStatus === 'dirty' || saveStatus === 'conflict' ? ' is-dirty' : ''}`}
+            >
               {saveLabel}
             </span>
           </>
@@ -4379,17 +4574,17 @@ export function TitleBar({
         <button
           type="button"
           className={`mode-pill-btn${livePreview ? ' is-live' : ''}`}
-          title="切换 Live Preview / Source Mode (Ctrl+E)"
+          title={t.toggleMode}
           onClick={onToggleLivePreview}
         >
           {livePreview ? <Eye size={13} /> : <Code2 size={13} />}
-          <span>{livePreview ? 'Live Preview' : 'Source'}</span>
+          <span>{livePreview ? t.livePreview : t.sourceMode}</span>
         </button>
 
         <button
           type="button"
           className="icon-btn"
-          title="Quick Switcher (Ctrl+O)"
+          title={t.quickSwitcher}
           onClick={onOpenQuickSwitcher}
         >
           <Search size={15} />
@@ -4398,7 +4593,7 @@ export function TitleBar({
         <button
           type="button"
           className={`icon-btn${settingsOpen ? ' is-active' : ''}`}
-          title="设置"
+          title={t.settings}
           onClick={onToggleSettings}
         >
           <SlidersHorizontal size={15} />
@@ -4408,7 +4603,7 @@ export function TitleBar({
           <button
             type="button"
             className="win-btn"
-            aria-label="最小化"
+            aria-label={t.minimize}
             onClick={() => void window.vaultApi.minimizeWindow()}
           >
             <Minus size={14} />
@@ -4416,7 +4611,7 @@ export function TitleBar({
           <button
             type="button"
             className="win-btn"
-            aria-label={isMaximized ? '还原' : '最大化'}
+            aria-label={isMaximized ? t.restore : t.maximize}
             onClick={() => void window.vaultApi.toggleMaximizeWindow()}
           >
             {isMaximized ? <Copy size={12} /> : <Square size={12} />}
@@ -4424,7 +4619,7 @@ export function TitleBar({
           <button
             type="button"
             className="win-btn is-close"
-            aria-label="关闭"
+            aria-label={t.close}
             onClick={() => void window.vaultApi.closeWindow()}
           >
             <X size={15} />
@@ -4432,6 +4627,287 @@ export function TitleBar({
         </div>
       </div>
     </header>
+  )
+}
+
+
+================================================
+FILE: src/renderer/src/components/VaultSwitcherModal.tsx
+================================================
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { FolderOpen, FolderPlus, X } from './Icons'
+import { validateFileName } from '@shared/markdownParser'
+import type { OpenVaultResult, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
+
+interface VaultSwitcherModalProps {
+  language: UILanguage
+  currentVaultPath: string | null
+  recentVaults: string[]
+  onClose: () => void
+  onOpenVault: (vaultPath: string) => Promise<boolean>
+  onPickAndOpenVault: () => Promise<boolean>
+  onCreateVault: (parentDir: string, name: string) => Promise<OpenVaultResult>
+  onRemoveRecentVault: (vaultPath: string) => Promise<void>
+}
+
+function getParentDirectory(vaultPath: string | null): string {
+  if (!vaultPath) return ''
+  const trimmed = vaultPath.replace(/[\\/]+$/, '')
+  const sepIdx = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'))
+  if (sepIdx <= 0) return ''
+  const parent = trimmed.slice(0, sepIdx)
+  // Preserve Windows drive root trailing slash e.g. `D:\`
+  return /^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent
+}
+
+function getVaultBaseName(vaultPath: string): string {
+  const parts = vaultPath.split(/[\\/]/).filter(Boolean)
+  return parts[parts.length - 1] ?? vaultPath
+}
+
+export function VaultSwitcherModal({
+  language,
+  currentVaultPath,
+  recentVaults,
+  onClose,
+  onOpenVault,
+  onPickAndOpenVault,
+  onCreateVault,
+  onRemoveRecentVault
+}: VaultSwitcherModalProps) {
+  const t = getMessages(language).vaultSwitcher
+  const [vaultName, setVaultName] = useState('')
+  const [parentDir, setParentDir] = useState(() =>
+    getParentDirectory(currentVaultPath ?? recentVaults[0] ?? null)
+  )
+  const [formError, setFormError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const nameInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  const previewPath = useMemo(() => {
+    const cleanName = vaultName.trim()
+    if (!parentDir && !cleanName) return ''
+    if (!parentDir) return cleanName
+    const sep = parentDir.includes('\\') || !parentDir.includes('/') ? '\\' : '/'
+    const base = parentDir.endsWith('\\') || parentDir.endsWith('/') ? parentDir : `${parentDir}${sep}`
+    return cleanName ? `${base}${cleanName}` : base
+  }, [parentDir, vaultName])
+
+  const handleBrowseParent = async (): Promise<void> => {
+    const picked = await window.vaultApi.pickVaultFolder()
+    if (picked) {
+      setParentDir(picked)
+      setFormError(null)
+    }
+  }
+
+  const handleCreate = async (): Promise<void> => {
+    const trimmed = vaultName.trim()
+    const check = validateFileName(trimmed, language)
+    if (!check.valid) {
+      setFormError(check.error ?? t.invalidVaultName)
+      nameInputRef.current?.focus()
+      return
+    }
+    if (!parentDir.trim()) {
+      setFormError(t.missingLocation)
+      return
+    }
+
+    setSubmitting(true)
+    setFormError(null)
+    try {
+      const res = await onCreateVault(parentDir, trimmed)
+      if (!res.ok) {
+        setFormError(res.error ?? t.invalidVaultName)
+        return
+      }
+      onClose()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop is-centered"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="vault-switcher-modal" role="dialog" aria-modal="true">
+        <div className="vault-switcher-header">
+          <h2 className="vault-switcher-title">{t.title}</h2>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="vault-switcher-body">
+          <section className="vault-switcher-recent">
+            <div className="vault-switcher-section-label">{t.recentTitle}</div>
+            <div className="vault-switcher-list">
+              {recentVaults.length === 0 ? (
+                <div className="vault-switcher-empty">{t.noRecent}</div>
+              ) : (
+                recentVaults.map((vPath) => {
+                  const isCurrent =
+                    Boolean(currentVaultPath) &&
+                    currentVaultPath!.toLowerCase() === vPath.toLowerCase()
+                  return (
+                    <div
+                      key={vPath}
+                      className={`vault-recent-item${isCurrent ? ' is-current' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="vault-recent-open-btn"
+                        onClick={() => {
+                          if (isCurrent) {
+                            onClose()
+                            return
+                          }
+                          void onOpenVault(vPath).then((ok) => {
+                            if (ok) onClose()
+                          })
+                        }}
+                      >
+                        <div className="vault-recent-top">
+                          <span className="vault-recent-name">{getVaultBaseName(vPath)}</span>
+                          {isCurrent && (
+                            <span className="vault-current-badge">{t.currentBadge}</span>
+                          )}
+                        </div>
+                        <div className="vault-recent-path" title={vPath}>
+                          {vPath}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="icon-btn vault-recent-remove"
+                        title={t.removeRecent}
+                        onClick={() => void onRemoveRecentVault(vPath)}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </section>
+
+          <section className="vault-switcher-actions">
+            <div className="vault-action-card">
+              <div className="vault-action-head">
+                <div className="vault-action-title">{t.openSectionTitle}</div>
+                <div className="vault-action-desc">{t.openSectionDesc}</div>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  void onPickAndOpenVault().then((ok) => {
+                    if (ok) onClose()
+                  })
+                }}
+              >
+                <FolderOpen size={14} />
+                <span>{t.openBtn}</span>
+              </button>
+            </div>
+
+            <div className="vault-action-card is-create">
+              <div className="vault-action-head">
+                <div className="vault-action-title">{t.createSectionTitle}</div>
+                <div className="vault-action-desc">{t.createSectionDesc}</div>
+              </div>
+
+              <label className="vault-field">
+                <span className="vault-field-label">{t.vaultNameLabel}</span>
+                <input
+                  ref={nameInputRef}
+                  type="text"
+                  className="vault-field-input"
+                  placeholder={t.vaultNamePlaceholder}
+                  value={vaultName}
+                  onChange={(e) => {
+                    setVaultName(e.target.value)
+                    setFormError(null)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleCreate()
+                    }
+                  }}
+                />
+              </label>
+
+              <div className="vault-field">
+                <span className="vault-field-label">{t.locationLabel}</span>
+                <div className="vault-location-row">
+                  <input
+                    type="text"
+                    className="vault-field-input"
+                    readOnly
+                    placeholder={t.locationPlaceholder}
+                    value={parentDir}
+                    title={parentDir}
+                  />
+                  <button
+                    type="button"
+                    className="btn-small"
+                    onClick={() => void handleBrowseParent()}
+                  >
+                    {t.browseBtn}
+                  </button>
+                </div>
+              </div>
+
+              {previewPath && (
+                <div className="vault-path-preview" title={previewPath}>
+                  {t.previewPrefix}
+                  {previewPath}
+                </div>
+              )}
+
+              {formError && <div className="vault-form-error">{formError}</div>}
+
+              <div className="vault-create-footer">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={submitting}
+                  onClick={() => void handleCreate()}
+                >
+                  <FolderPlus size={14} />
+                  <span>{submitting ? t.creatingBtn : t.createBtn}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -4711,6 +5187,7 @@ FILE: src/renderer/src/editor/completions.ts
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { syntaxTree } from '@codemirror/language'
 import { resolveWikiTarget } from '@shared/markdownParser'
+import { getMessages } from '@renderer/i18n'
 import { vaultContextField } from './editorState'
 
 function isInCodeContext(context: CompletionContext): boolean {
@@ -4801,9 +5278,10 @@ export function wikiLinkCompletionSource(context: CompletionContext): Completion
     })
 
     for (const alias of note.aliases) {
+      const t = getMessages(ctx.language).editor
       options.push({
         label: alias,
-        detail: `Alias → ${note.stem}`,
+        detail: t.completionAliasPrefix(note.stem),
         type: 'variable',
         apply: (view, _completion, applyFrom, applyTo) => {
           const insertText = `${note.stem}|${alias}`
@@ -4839,14 +5317,15 @@ export function tagCompletionSource(context: CompletionContext): CompletionResul
   if (!match) return null
 
   const ctx = context.state.field(vaultContextField)
+  const t = getMessages(ctx.language).editor
   const queryLen = match[1].length
   const from = context.pos - queryLen
 
-  const options: Completion[] = ctx.index.allTags.map((t) => ({
-    label: `#${t.tag}`,
-    detail: `${t.count} 篇笔记`,
+  const options: Completion[] = ctx.index.allTags.map((item) => ({
+    label: `#${item.tag}`,
+    detail: t.completionNoteCount(item.count),
     type: 'keyword',
-    apply: t.tag
+    apply: item.tag
   }))
 
   return {
@@ -4861,11 +5340,12 @@ export function tagCompletionSource(context: CompletionContext): CompletionResul
 FILE: src/renderer/src/editor/editorState.ts
 ================================================
 import { Facet, StateEffect, StateField } from '@codemirror/state'
-import type { VaultIndexSnapshot } from '@shared/types'
+import type { UILanguage, VaultIndexSnapshot } from '@shared/types'
 
 export interface VaultEditorContext {
   index: VaultIndexSnapshot
   noteRelPath: string
+  language: UILanguage
 }
 
 export interface EditorCallbacks {
@@ -4888,7 +5368,8 @@ export const setComposingEffect = StateEffect.define<boolean>()
 export const vaultContextField = StateField.define<VaultEditorContext>({
   create: () => ({
     index: EMPTY_INDEX_SNAPSHOT,
-    noteRelPath: ''
+    noteRelPath: '',
+    language: 'zh'
   }),
   update(value, tr) {
     for (const effect of tr.effects) {
@@ -5065,6 +5546,8 @@ import {
   resolveWikiTarget,
   stripCodeAndFrontmatter
 } from '@shared/markdownParser'
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 import {
   type EditorCallbacks,
   editorCallbacksFacet,
@@ -5100,6 +5583,7 @@ class FrontmatterWidget extends WidgetType {
   constructor(
     private readonly fm: FrontmatterResult,
     private readonly noteRelPath: string,
+    private readonly language: UILanguage,
     private readonly callbacks: EditorCallbacks
   ) {
     super()
@@ -5109,11 +5593,13 @@ class FrontmatterWidget extends WidgetType {
     return (
       this.fm.raw === other.fm.raw &&
       this.fm.error === other.fm.error &&
-      this.noteRelPath === other.noteRelPath
+      this.noteRelPath === other.noteRelPath &&
+      this.language === other.language
     )
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const t = getMessages(this.language).editor
     const card = document.createElement('div')
     card.className = 'cm-md-frontmatter-card'
 
@@ -5127,20 +5613,20 @@ class FrontmatterWidget extends WidgetType {
     toggleBtn.type = 'button'
     toggleBtn.className = 'cm-md-fm-toggle'
     const entries = Object.entries(this.fm.data)
-    toggleBtn.textContent = `${isCollapsed ? '▸' : '▾'} Properties (${entries.length})`
+    toggleBtn.textContent = `${isCollapsed ? '▸' : '▾'} ${t.properties(entries.length)}`
     toggleBtn.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
       const next = !(frontmatterCollapsedByNote.get(this.noteRelPath) ?? false)
       frontmatterCollapsedByNote.set(this.noteRelPath, next)
       card.classList.toggle('is-collapsed', next)
-      toggleBtn.textContent = `${next ? '▸' : '▾'} Properties (${entries.length})`
+      toggleBtn.textContent = `${next ? '▸' : '▾'} ${t.properties(entries.length)}`
     })
 
     const editBtn = document.createElement('button')
     editBtn.type = 'button'
     editBtn.className = 'cm-md-fm-edit'
-    editBtn.textContent = 'Edit YAML'
+    editBtn.textContent = t.editYaml
     editBtn.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
@@ -5159,7 +5645,7 @@ class FrontmatterWidget extends WidgetType {
     if (this.fm.error) {
       const errEl = document.createElement('div')
       errEl.className = 'cm-md-fm-error'
-      errEl.textContent = `YAML parse warning: ${this.fm.error}`
+      errEl.textContent = t.yamlError(this.fm.error)
       card.appendChild(errEl)
     }
 
@@ -5169,7 +5655,7 @@ class FrontmatterWidget extends WidgetType {
     if (entries.length === 0 && !this.fm.error) {
       const empty = document.createElement('div')
       empty.className = 'cm-md-fm-empty'
-      empty.textContent = 'No properties'
+      empty.textContent = t.noProperties
       body.appendChild(empty)
     } else {
       for (const [key, val] of entries) {
@@ -5463,19 +5949,25 @@ class TableWidget extends WidgetType {
 class DisplayMathWidget extends WidgetType {
   constructor(
     private readonly latex: string,
-    private readonly from: number
+    private readonly from: number,
+    private readonly language: UILanguage
   ) {
     super()
   }
 
   eq(other: DisplayMathWidget): boolean {
-    return this.latex === other.latex && this.from === other.from
+    return (
+      this.latex === other.latex &&
+      this.from === other.from &&
+      this.language === other.language
+    )
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const t = getMessages(this.language).editor
     const el = document.createElement('div')
     el.className = 'cm-md-math-block'
-    el.title = '点击编辑 LaTeX 公式'
+    el.title = t.clickEditLatex
     el.innerHTML = katex.renderToString(this.latex, {
       displayMode: true,
       throwOnError: false
@@ -5505,7 +5997,8 @@ class ImageEmbedWidget extends WidgetType {
     private readonly width: number | undefined,
     private readonly noteRelPath: string,
     private readonly resolvedAttachment: string | null,
-    private readonly lineFrom: number
+    private readonly lineFrom: number,
+    private readonly language: UILanguage
   ) {
     super()
   }
@@ -5517,11 +6010,13 @@ class ImageEmbedWidget extends WidgetType {
       this.width === other.width &&
       this.noteRelPath === other.noteRelPath &&
       this.resolvedAttachment === other.resolvedAttachment &&
-      this.lineFrom === other.lineFrom
+      this.lineFrom === other.lineFrom &&
+      this.language === other.language
     )
   }
 
   toDOM(view: EditorView): HTMLElement {
+    const t = getMessages(this.language).editor
     const figure = document.createElement('figure')
     figure.className = 'cm-md-image-embed'
 
@@ -5541,7 +6036,7 @@ class ImageEmbedWidget extends WidgetType {
     if (isUnsafe) {
       const fallback = document.createElement('div')
       fallback.className = 'cm-md-image-missing'
-      fallback.textContent = `不支持的图片协议: ${this.rawTarget}`
+      fallback.textContent = t.unsupportedImg(this.rawTarget)
       fallback.addEventListener('mousedown', focusSource)
       figure.appendChild(fallback)
       return figure
@@ -5563,7 +6058,7 @@ class ImageEmbedWidget extends WidgetType {
     const fallback = document.createElement('div')
     fallback.className = 'cm-md-image-missing'
     fallback.style.display = 'none'
-    fallback.textContent = `未找到图片: ${this.rawTarget}`
+    fallback.textContent = t.missingImg(this.rawTarget)
 
     img.addEventListener('error', () => {
       img.style.display = 'none'
@@ -5657,7 +6152,7 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
     if (!selectionIntersects(state, fm.from, fm.to)) {
       decorations.push(
         Decoration.replace({
-          widget: new FrontmatterWidget(fm, ctx.noteRelPath, callbacks),
+          widget: new FrontmatterWidget(fm, ctx.noteRelPath, ctx.language, callbacks),
           block: true
         }).range(fm.from, fm.to)
       )
@@ -5709,7 +6204,7 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
         if (!selectionIntersects(state, line.from, line.to)) {
           decorations.push(
             Decoration.replace({
-              widget: new DisplayMathWidget(latex, line.from),
+              widget: new DisplayMathWidget(latex, line.from, ctx.language),
               block: true
             }).range(line.from, line.to)
           )
@@ -5732,7 +6227,7 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
       if (!selectionIntersects(state, from, to)) {
         decorations.push(
           Decoration.replace({
-            widget: new DisplayMathWidget(latex, from),
+            widget: new DisplayMathWidget(latex, from, ctx.language),
             block: true
           }).range(from, to)
         )
@@ -5765,7 +6260,8 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
             parsed.width,
             ctx.noteRelPath,
             resolvedAtt,
-            line.from
+            line.from,
+            ctx.language
           ),
           block: true
         }).range(line.from, line.to)
@@ -5822,6 +6318,8 @@ import {
   parseWikiLinkRaw,
   resolveWikiTarget
 } from '@shared/markdownParser'
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 import {
   composingStateField,
   type EditorCallbacks,
@@ -5894,16 +6392,22 @@ class HorizontalRuleWidget extends WidgetType {
 class CodeCopyWidget extends WidgetType {
   constructor(
     private readonly codeText: string,
-    private readonly lang: string
+    private readonly lang: string,
+    private readonly language: UILanguage
   ) {
     super()
   }
 
   eq(other: CodeCopyWidget): boolean {
-    return this.codeText === other.codeText && this.lang === other.lang
+    return (
+      this.codeText === other.codeText &&
+      this.lang === other.lang &&
+      this.language === other.language
+    )
   }
 
   toDOM(): HTMLElement {
+    const t = getMessages(this.language).editor
     const box = document.createElement('span')
     box.className = 'cm-md-code-toolbar'
 
@@ -5917,15 +6421,15 @@ class CodeCopyWidget extends WidgetType {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'cm-md-code-copy'
-    btn.textContent = 'Copy'
+    btn.textContent = t.copy
     btn.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
       void navigator.clipboard.writeText(this.codeText).then(() => {
-        btn.textContent = 'Copied ✓'
+        btn.textContent = t.copied
         btn.classList.add('is-copied')
         setTimeout(() => {
-          btn.textContent = 'Copy'
+          btn.textContent = t.copy
           btn.classList.remove('is-copied')
         }, 1500)
       })
@@ -5945,6 +6449,7 @@ class WikiLinkWidget extends WidgetType {
     private readonly target: string,
     private readonly heading: string | undefined,
     private readonly resolved: boolean,
+    private readonly language: UILanguage,
     private readonly callbacks: EditorCallbacks
   ) {
     super()
@@ -5955,17 +6460,18 @@ class WikiLinkWidget extends WidgetType {
       this.display === other.display &&
       this.target === other.target &&
       this.heading === other.heading &&
-      this.resolved === other.resolved
+      this.resolved === other.resolved &&
+      this.language === other.language
     )
   }
 
   toDOM(): HTMLElement {
+    const t = getMessages(this.language).editor
     const span = document.createElement('span')
     span.className = `cm-md-wikilink${this.resolved ? '' : ' is-unresolved'}`
     span.textContent = this.display
-    span.title = this.resolved
-      ? `打开 ${this.target}${this.heading ? '#' + this.heading : ''}`
-      : `点击创建并打开 "${this.target}"`
+    const fullTarget = `${this.target}${this.heading ? '#' + this.heading : ''}`
+    span.title = this.resolved ? t.openWiki(fullTarget) : t.createWiki(this.target)
     span.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return
       e.preventDefault()
@@ -6178,7 +6684,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
 
           decorations.push(
             Decoration.widget({
-              widget: new CodeCopyWidget(codeBody, lang),
+              widget: new CodeCopyWidget(codeBody, lang, ctx.language),
               side: 1
             }).range(startLine.to)
           )
@@ -6451,6 +6957,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
                 parsed.target,
                 parsed.heading,
                 resolved !== null,
+                ctx.language,
                 callbacks
               )
             }).range(from, to)
@@ -6608,7 +7115,7 @@ import {
   useRef
 } from 'react'
 import { parseFrontmatter } from '@shared/markdownParser'
-import type { ThemeMode, VaultIndexSnapshot } from '@shared/types'
+import type { ThemeMode, UILanguage, VaultIndexSnapshot } from '@shared/types'
 import {
   type EditorCallbacks,
   editorCallbacksFacet,
@@ -6652,6 +7159,7 @@ interface MarkdownEditorProps {
   loadVersion: number
   initialScrollTop?: number
   theme: ThemeMode
+  language: UILanguage
   livePreview: boolean
   index: VaultIndexSnapshot
   callbacks: EditorCallbacks
@@ -6668,6 +7176,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       loadVersion,
       initialScrollTop = 0,
       theme,
+      language,
       livePreview,
       index,
       callbacks,
@@ -6694,6 +7203,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     indexRef.current = index
     const themeRef = useRef(theme)
     themeRef.current = theme
+    const languageRef = useRef(language)
+    languageRef.current = language
     const livePreviewRef = useRef(livePreview)
     livePreviewRef.current = livePreview
 
@@ -6747,7 +7258,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       view.dispatch({
         effects: setVaultContextEffect.of({
           index: indexRef.current,
-          noteRelPath: activePathRef.current
+          noteRelPath: activePathRef.current,
+          language: languageRef.current
         })
       })
 
@@ -6793,7 +7305,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       view.dispatch({
         effects: setVaultContextEffect.of({
           index: indexRef.current,
-          noteRelPath
+          noteRelPath,
+          language: languageRef.current
         })
       })
 
@@ -6829,17 +7342,18 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       })
     }, [callbacks])
 
-    // Sync vault index context
+    // Sync vault index context & language
     useEffect(() => {
       const view = viewRef.current
       if (!view) return
       view.dispatch({
         effects: setVaultContextEffect.of({
           index,
-          noteRelPath
+          noteRelPath,
+          language
         })
       })
-    }, [index, noteRelPath])
+    }, [index, noteRelPath, language])
 
     return <div ref={containerRef} className="editor-codemirror-host" />
   }
@@ -6999,6 +7513,7 @@ import type {
 } from '@shared/types'
 import { EMPTY_INDEX_SNAPSHOT } from '@renderer/editor/editorState'
 import type { MarkdownEditorHandle } from '@renderer/editor/MarkdownEditor'
+import { getMessages } from '@renderer/i18n'
 
 export type SaveStatus = 'saved' | 'saving' | 'dirty' | 'conflict'
 
@@ -7023,6 +7538,7 @@ export interface ToastMessage {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  language: 'zh',
   fontFamily: 'system',
   fontSize: 15,
   editorMaxWidth: 760,
@@ -7092,6 +7608,9 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
   const pendingScrollLineRef = useRef<number | null>(null)
   const toastSeqRef = useRef(1)
 
+  const settingsLangRef = useRef(settings.language)
+  settingsLangRef.current = settings.language
+
   const addToast = useCallback((message: string, isError = false) => {
     const id = toastSeqRef.current++
     setToasts((prev) => [...prev, { id, message, isError }])
@@ -7103,6 +7622,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
   const applyThemeAndTypography = useCallback((s: AppSettings) => {
     const root = document.documentElement
     root.dataset.theme = s.theme
+    root.lang = s.language === 'en' ? 'en' : 'zh-CN'
     const familyVar =
       s.fontFamily === 'yahei'
         ? 'var(--font-yahei)'
@@ -7182,7 +7702,10 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
         return false
       }
 
-      addToast(`保存失败: ${res.error ?? '未知错误'}`, true)
+      addToast(
+        getMessages(settingsLangRef.current).toasts.saveFailed(res.error ?? 'Unknown error'),
+        true
+      )
       setSaveStatus('dirty')
       return false
     },
@@ -7239,7 +7762,12 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
         }
         return true
       } catch (err) {
-        addToast(`无法打开笔记: ${err instanceof Error ? err.message : String(err)}`, true)
+        addToast(
+          getMessages(settingsLangRef.current).toasts.openNoteFailed(
+            err instanceof Error ? err.message : String(err)
+          ),
+          true
+        )
         return false
       }
     },
@@ -7345,16 +7873,15 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const openVault = useCallback(
-    async (targetPath: string) => {
-      if (activeNoteRef.current && draftContentRef.current !== lastSavedContentRef.current) {
-        await flushSave()
-      }
-      const res = await window.vaultApi.openVault(targetPath)
-      if (!res.ok || !res.vaultPath) {
-        addToast(res.error ?? '打开 Vault 失败', true)
-        return
-      }
+  const applyOpenedVault = useCallback(
+    async (res: {
+      vaultPath?: string
+      tree?: FileTreeNode[]
+      index?: VaultIndexSnapshot
+      expandedFolders?: string[]
+      recentVaults?: string[]
+    }) => {
+      if (!res.vaultPath) return
       setVaultPath(res.vaultPath)
       setTree(res.tree ?? [])
       setIndex(res.index ?? EMPTY_INDEX_SNAPSHOT)
@@ -7372,14 +7899,52 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
         await openNote(first)
       }
     },
-    [addToast, flushSave, openNote]
+    [openNote]
   )
 
-  const pickAndOpenVault = useCallback(async () => {
+  const openVault = useCallback(
+    async (targetPath: string): Promise<boolean> => {
+      if (activeNoteRef.current && draftContentRef.current !== lastSavedContentRef.current) {
+        await flushSave()
+      }
+      const res = await window.vaultApi.openVault(targetPath)
+      if (!res.ok || !res.vaultPath) {
+        addToast(res.error ?? getMessages(settingsLangRef.current).toasts.openVaultFailed, true)
+        return false
+      }
+      await applyOpenedVault(res)
+      return true
+    },
+    [addToast, applyOpenedVault, flushSave]
+  )
+
+  const createVault = useCallback(
+    async (parentDir: string, name: string) => {
+      if (activeNoteRef.current && draftContentRef.current !== lastSavedContentRef.current) {
+        await flushSave()
+      }
+      const res = await window.vaultApi.createVault(parentDir, name)
+      if (!res.ok || !res.vaultPath) {
+        return res
+      }
+      await applyOpenedVault(res)
+      addToast(getMessages(settingsLangRef.current).toasts.createdVault(name.trim()))
+      return res
+    },
+    [addToast, applyOpenedVault, flushSave]
+  )
+
+  const removeRecentVault = useCallback(async (targetPath: string) => {
+    const next = await window.vaultApi.removeRecentVault(targetPath)
+    setRecentVaults(next)
+  }, [])
+
+  const pickAndOpenVault = useCallback(async (): Promise<boolean> => {
     const picked = await window.vaultApi.pickVaultFolder()
     if (picked) {
-      await openVault(picked)
+      return openVault(picked)
     }
+    return false
   }, [openVault])
 
   const handleEditorChange = useCallback(
@@ -7400,7 +7965,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
 
   const resolveConflictKeepMine = useCallback(async () => {
     await flushSave(true)
-    addToast('已覆盖为当前编辑器内容')
+    addToast(getMessages(settingsLangRef.current).toasts.overwroteMine)
   }, [addToast, flushSave])
 
   const resolveConflictReloadDisk = useCallback(() => {
@@ -7419,7 +7984,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
     )
     setConflict(null)
     setSaveStatus('saved')
-    addToast('已重新加载磁盘版本')
+    addToast(getMessages(settingsLangRef.current).toasts.reloadedDisk)
   }, [addToast, conflict])
 
   const toggleFolder = useCallback((relPath: string) => {
@@ -7468,18 +8033,19 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
       const clean = normalizeRelPath(target.replace(/^\.\//, ''))
       if (!clean) return
       const stemRaw = stripMdExtension(clean.split('/').pop() ?? '')
-      const validation = validateFileName(stemRaw)
+      const t = getMessages(settingsLangRef.current).toasts
+      const validation = validateFileName(stemRaw, settingsLangRef.current)
       if (!validation.valid) {
-        addToast(`无法创建笔记 "${target}": ${validation.error}`, true)
+        addToast(t.cannotCreateNote(target, validation.error ?? t.invalidFilename), true)
         return
       }
       const parentDir = dirnamePosix(clean)
       const res = await window.vaultApi.createNote(parentDir, stemRaw)
       if (!res.ok || !res.relPath) {
-        addToast(res.error ?? '创建笔记失败', true)
+        addToast(res.error ?? t.createNoteFailed, true)
         return
       }
-      addToast(`已创建笔记 ${res.relPath}`)
+      addToast(t.createdNote(res.relPath))
       await openNote(res.relPath)
     },
     [addToast, index.notes, openNote]
@@ -7574,7 +8140,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
       }))
 
       if ((res.updatedLinksCount ?? 0) > 0) {
-        addToast(`已重命名并同步更新 ${res.updatedLinksCount} 处 Wiki Link`)
+        addToast(getMessages(settingsLangRef.current).toasts.renamedWithLinks(res.updatedLinksCount!))
       }
       return res
     },
@@ -7583,9 +8149,10 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
 
   const handleDeleteItem = useCallback(
     async (relPath: string) => {
+      const t = getMessages(settingsLangRef.current).toasts
       const res = await window.vaultApi.deleteItem(relPath)
       if (!res.ok) {
-        addToast(res.error ?? '删除失败', true)
+        addToast(res.error ?? t.deleteFailed, true)
         return false
       }
       const current = activeNoteRef.current
@@ -7600,7 +8167,7 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
         draftContentRef.current = ''
         lastSavedContentRef.current = ''
       }
-      addToast('已移入系统 Recycle Bin')
+      addToast(t.movedToTrash)
       return true
     },
     [addToast]
@@ -7632,6 +8199,8 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
     canGoForward: history.idx >= 0 && history.idx < history.stack.length - 1,
     addToast,
     openVault,
+    createVault,
+    removeRecentVault,
     pickAndOpenVault,
     openNote,
     openWikiLink,
@@ -7649,6 +8218,498 @@ export function useVault(editorRef: React.RefObject<MarkdownEditorHandle | null>
     handleScrollChange,
     getCachedScroll
   }
+}
+
+
+================================================
+FILE: src/renderer/src/i18n.ts
+================================================
+import type { UILanguage } from '@shared/types'
+
+export interface AppMessages {
+  loadingVault: string
+  saveBadge: {
+    saving: string
+    dirty: string
+    conflict: string
+    saved: string
+  }
+  titleBar: {
+    toggleSidebar: string
+    back: string
+    forward: string
+    toggleMode: string
+    livePreview: string
+    sourceMode: string
+    quickSwitcher: string
+    settings: string
+    minimize: string
+    restore: string
+    maximize: string
+    close: string
+  }
+  sidebar: {
+    filesTab: string
+    tagsTab: (count: number) => string
+    noVault: string
+    manageVaults: string
+  }
+  fileTree: {
+    newNote: string
+    newFolder: string
+    collapseAll: string
+    sortAsc: string
+    sortDesc: string
+    sortMtime: string
+    emptyHint: string
+    defaultNoteName: string
+    defaultFolderName: string
+    invalidName: string
+    createFailed: string
+    renameFailed: string
+  }
+  contextMenu: {
+    newNote: string
+    newFolder: string
+    rename: string
+    reveal: string
+    delete: string
+  }
+  tagPane: {
+    filterPlaceholder: string
+    emptyVault: string
+    noMatch: string
+    noteCount: (count: number) => string
+  }
+  quickSwitcher: {
+    placeholder: string
+    vaultRoot: string
+    createNote: (name: string) => string
+    newNoteTag: string
+    noMatch: string
+  }
+  backlinks: {
+    header: (count: number) => string
+    empty: string
+    lineLabel: (line: number) => string
+  }
+  confirm: {
+    cancel: string
+    confirm: string
+    deleteFolderTitle: string
+    deleteNoteTitle: string
+    deleteDesc: (relPath: string) => string
+    deleteConfirm: string
+  }
+  conflict: {
+    messagePrefix: string
+    reloadDisk: string
+    overwriteMine: string
+  }
+  emptyState: {
+    hasVaultTitle: string
+    noVaultTitle: string
+    hasVaultDesc: string
+    noVaultDesc: string
+    newNote: string
+    switchVault: string
+    openVault: string
+    createVault: string
+    recentVaults: string
+  }
+  settings: {
+    title: string
+    language: string
+    theme: string
+    themeDark: string
+    themeLight: string
+    fontFamily: string
+    fontSystem: string
+    fontYahei: string
+    fontMono: string
+    fontSize: (px: number) => string
+    editorMaxWidth: (px: number) => string
+    autoUpdateLinks: string
+  }
+  vaultSwitcher: {
+    title: string
+    recentTitle: string
+    noRecent: string
+    currentBadge: string
+    removeRecent: string
+    openSectionTitle: string
+    openSectionDesc: string
+    openBtn: string
+    createSectionTitle: string
+    createSectionDesc: string
+    vaultNameLabel: string
+    vaultNamePlaceholder: string
+    locationLabel: string
+    locationPlaceholder: string
+    browseBtn: string
+    previewPrefix: string
+    createBtn: string
+    creatingBtn: string
+    missingLocation: string
+    invalidVaultName: string
+  }
+  toasts: {
+    saveFailed: (err: string) => string
+    openNoteFailed: (err: string) => string
+    openVaultFailed: string
+    createVaultFailed: string
+    createdVault: (name: string) => string
+    overwroteMine: string
+    reloadedDisk: string
+    cannotCreateNote: (target: string, reason: string) => string
+    createNoteFailed: string
+    createdNote: (relPath: string) => string
+    renamedWithLinks: (count: number) => string
+    deleteFailed: string
+    movedToTrash: string
+    invalidFilename: string
+  }
+  editor: {
+    properties: (count: number) => string
+    editYaml: string
+    noProperties: string
+    yamlError: (err: string) => string
+    clickEditLatex: string
+    unsupportedImg: (target: string) => string
+    missingImg: (target: string) => string
+    copy: string
+    copied: string
+    openWiki: (target: string) => string
+    createWiki: (target: string) => string
+    completionNoteCount: (count: number) => string
+    completionAliasPrefix: (stem: string) => string
+  }
+}
+
+const ZH_MESSAGES: AppMessages = {
+  loadingVault: '正在加载 Vault...',
+  saveBadge: {
+    saving: '保存中...',
+    dirty: '未保存',
+    conflict: '存在冲突',
+    saved: '已保存'
+  },
+  titleBar: {
+    toggleSidebar: '切换侧边栏 (Ctrl+\\)',
+    back: '后退 (Alt+Left)',
+    forward: '前进 (Alt+Right)',
+    toggleMode: '切换 Live Preview / Source Mode (Ctrl+E)',
+    livePreview: 'Live Preview',
+    sourceMode: 'Source',
+    quickSwitcher: 'Quick Switcher (Ctrl+O)',
+    settings: '设置',
+    minimize: '最小化',
+    restore: '还原',
+    maximize: '最大化',
+    close: '关闭'
+  },
+  sidebar: {
+    filesTab: '文件',
+    tagsTab: (count) => `标签 (${count})`,
+    noVault: '未选择 Vault',
+    manageVaults: '切换 / 新建'
+  },
+  fileTree: {
+    newNote: '新建笔记',
+    newFolder: '新建文件夹',
+    collapseAll: '全部折叠',
+    sortAsc: '排序：名称 A → Z',
+    sortDesc: '排序：名称 Z → A',
+    sortMtime: '排序：最近修改',
+    emptyHint: '当前 Vault 暂无 .md 笔记，点击左上角新建或右键创建。',
+    defaultNoteName: 'Untitled',
+    defaultFolderName: 'New Folder',
+    invalidName: '名称无效',
+    createFailed: '创建失败',
+    renameFailed: '重命名失败'
+  },
+  contextMenu: {
+    newNote: '新建笔记',
+    newFolder: '新建文件夹',
+    rename: '重命名 (F2)',
+    reveal: '在文件资源管理器中显示',
+    delete: '删除 (移至回收站)'
+  },
+  tagPane: {
+    filterPlaceholder: '过滤标签...',
+    emptyVault: '当前 Vault 尚未包含 #tag',
+    noMatch: '没有匹配的标签',
+    noteCount: (count) => `${count} 篇`
+  },
+  quickSwitcher: {
+    placeholder: '搜索笔记名称、路径或 alias... (Enter 打开或新建)',
+    vaultRoot: 'Vault 根目录',
+    createNote: (name) => `创建笔记: ${name}.md`,
+    newNoteTag: '新建笔记',
+    noMatch: '未找到匹配的笔记'
+  },
+  backlinks: {
+    header: (count) => `Linked mentions (${count})`,
+    empty: '暂无其他笔记引用当前页面',
+    lineLabel: (line) => `Line ${line}`
+  },
+  confirm: {
+    cancel: '取消',
+    confirm: '确认',
+    deleteFolderTitle: '删除文件夹？',
+    deleteNoteTitle: '删除笔记？',
+    deleteDesc: (relPath) => `将 "${relPath}" 移至系统 Recycle Bin（可在回收站恢复）。`,
+    deleteConfirm: '移至回收站'
+  },
+  conflict: {
+    messagePrefix: '在外部已被修改，直接保存会覆盖磁盘内容。',
+    reloadDisk: '重新加载磁盘版本',
+    overwriteMine: '覆盖为当前内容'
+  },
+  emptyState: {
+    hasVaultTitle: '选择或新建一篇笔记',
+    noVaultTitle: '打开或创建本地 Vault',
+    hasVaultDesc: '从左侧文件树选择 .md 笔记，或使用 Ctrl+O 快速跳转、新建笔记。',
+    noVaultDesc: '所有笔记均以标准 .md 文件保存在本地磁盘，无数据库、无云同步、开箱即写。',
+    newNote: '新建笔记',
+    switchVault: '切换 / 管理 Vault',
+    openVault: '打开本地文件夹',
+    createVault: '管理 / 新建 Vault',
+    recentVaults: '最近打开的 Vault'
+  },
+  settings: {
+    title: '外观与编辑器设置',
+    language: '界面语言 / Language',
+    theme: '主题模式',
+    themeDark: 'Obsidian Dark',
+    themeLight: 'Obsidian Light',
+    fontFamily: '字体方案 (Windows 清晰度)',
+    fontSystem: 'Segoe UI + 微软雅黑 UI',
+    fontYahei: '微软雅黑 UI 优先',
+    fontMono: 'Cascadia Mono / Consolas',
+    fontSize: (px) => `正文字号 (${px}px)`,
+    editorMaxWidth: (px) => `正文最大宽度 (${px}px)`,
+    autoUpdateLinks: '重命名时同步更新 Wiki Link'
+  },
+  vaultSwitcher: {
+    title: 'Vault 管理与切换',
+    recentTitle: '最近使用的 Vault',
+    noRecent: '暂无历史记录，请在右侧打开或新建一个 Vault。',
+    currentBadge: '当前',
+    removeRecent: '从列表移除',
+    openSectionTitle: '打开已有文件夹作为 Vault',
+    openSectionDesc: '选择磁盘上已有的笔记目录，立即扫描并载入所有 .md 文件。',
+    openBtn: '打开文件夹',
+    createSectionTitle: '新建空 Vault',
+    createSectionDesc: '在指定父目录下创建一个新的空文件夹，并自动切换打开。',
+    vaultNameLabel: 'Vault 名称',
+    vaultNamePlaceholder: '例如: MyNotes',
+    locationLabel: '存放位置',
+    locationPlaceholder: '请选择父文件夹...',
+    browseBtn: '浏览位置',
+    previewPrefix: '将创建路径：',
+    createBtn: '创建并打开',
+    creatingBtn: '创建中...',
+    missingLocation: '请先选择存放位置',
+    invalidVaultName: '请输入有效的文件夹名称'
+  },
+  toasts: {
+    saveFailed: (err) => `保存失败: ${err}`,
+    openNoteFailed: (err) => `无法打开笔记: ${err}`,
+    openVaultFailed: '打开 Vault 失败',
+    createVaultFailed: '创建 Vault 失败',
+    createdVault: (name) => `已创建并打开 Vault "${name}"`,
+    overwroteMine: '已覆盖为当前编辑器内容',
+    reloadedDisk: '已重新加载磁盘版本',
+    cannotCreateNote: (target, reason) => `无法创建笔记 "${target}": ${reason}`,
+    createNoteFailed: '创建笔记失败',
+    createdNote: (relPath) => `已创建笔记 ${relPath}`,
+    renamedWithLinks: (count) => `已重命名并同步更新 ${count} 处 Wiki Link`,
+    deleteFailed: '删除失败',
+    movedToTrash: '已移入系统 Recycle Bin',
+    invalidFilename: '文件名无效'
+  },
+  editor: {
+    properties: (count) => `Properties (${count})`,
+    editYaml: 'Edit YAML',
+    noProperties: '暂无属性',
+    yamlError: (err) => `YAML 解析警告: ${err}`,
+    clickEditLatex: '点击编辑 LaTeX 公式',
+    unsupportedImg: (target) => `不支持的图片协议: ${target}`,
+    missingImg: (target) => `未找到图片: ${target}`,
+    copy: 'Copy',
+    copied: 'Copied ✓',
+    openWiki: (target) => `打开 ${target}`,
+    createWiki: (target) => `点击创建并打开 "${target}"`,
+    completionNoteCount: (count) => `${count} 篇笔记`,
+    completionAliasPrefix: (stem) => `Alias → ${stem}`
+  }
+}
+
+const EN_MESSAGES: AppMessages = {
+  loadingVault: 'Loading vault...',
+  saveBadge: {
+    saving: 'Saving...',
+    dirty: 'Unsaved',
+    conflict: 'Conflict',
+    saved: 'Saved'
+  },
+  titleBar: {
+    toggleSidebar: 'Toggle sidebar (Ctrl+\\)',
+    back: 'Back (Alt+Left)',
+    forward: 'Forward (Alt+Right)',
+    toggleMode: 'Toggle Live Preview / Source Mode (Ctrl+E)',
+    livePreview: 'Live Preview',
+    sourceMode: 'Source',
+    quickSwitcher: 'Quick Switcher (Ctrl+O)',
+    settings: 'Settings',
+    minimize: 'Minimize',
+    restore: 'Restore',
+    maximize: 'Maximize',
+    close: 'Close'
+  },
+  sidebar: {
+    filesTab: 'Files',
+    tagsTab: (count) => `Tags (${count})`,
+    noVault: 'No Vault',
+    manageVaults: 'Switch / New'
+  },
+  fileTree: {
+    newNote: 'New note',
+    newFolder: 'New folder',
+    collapseAll: 'Collapse all',
+    sortAsc: 'Sort: Name A → Z',
+    sortDesc: 'Sort: Name Z → A',
+    sortMtime: 'Sort: Modified time',
+    emptyHint: 'No .md notes in this vault yet. Click above or right-click to create one.',
+    defaultNoteName: 'Untitled',
+    defaultFolderName: 'New Folder',
+    invalidName: 'Invalid name',
+    createFailed: 'Failed to create item',
+    renameFailed: 'Failed to rename item'
+  },
+  contextMenu: {
+    newNote: 'New note',
+    newFolder: 'New folder',
+    rename: 'Rename (F2)',
+    reveal: 'Reveal in File Explorer',
+    delete: 'Delete (Move to Recycle Bin)'
+  },
+  tagPane: {
+    filterPlaceholder: 'Filter tags...',
+    emptyVault: 'No #tags found in this vault',
+    noMatch: 'No matching tags',
+    noteCount: (count) => `${count} ${count === 1 ? 'note' : 'notes'}`
+  },
+  quickSwitcher: {
+    placeholder: 'Search notes by name, path, or alias... (Enter to open or create)',
+    vaultRoot: 'Vault root',
+    createNote: (name) => `Create note: ${name}.md`,
+    newNoteTag: 'New note',
+    noMatch: 'No matching notes found'
+  },
+  backlinks: {
+    header: (count) => `Linked mentions (${count})`,
+    empty: 'No other notes link to this page yet',
+    lineLabel: (line) => `Line ${line}`
+  },
+  confirm: {
+    cancel: 'Cancel',
+    confirm: 'Confirm',
+    deleteFolderTitle: 'Delete folder?',
+    deleteNoteTitle: 'Delete note?',
+    deleteDesc: (relPath) =>
+      `Move "${relPath}" to the system Recycle Bin (recoverable from Recycle Bin).`,
+    deleteConfirm: 'Move to Recycle Bin'
+  },
+  conflict: {
+    messagePrefix: 'was modified externally. Saving now will overwrite the version on disk.',
+    reloadDisk: 'Reload from disk',
+    overwriteMine: 'Overwrite with my changes'
+  },
+  emptyState: {
+    hasVaultTitle: 'Select or create a note',
+    noVaultTitle: 'Open or create a local Vault',
+    hasVaultDesc: 'Pick a .md file from the left tree, or press Ctrl+O to jump or create a note.',
+    noVaultDesc:
+      'Notes are stored as plain .md files on local disk — no database, no cloud sync, ready to write.',
+    newNote: 'New note',
+    switchVault: 'Switch / Manage Vaults',
+    openVault: 'Open local folder',
+    createVault: 'Manage / New Vault',
+    recentVaults: 'Recent vaults'
+  },
+  settings: {
+    title: 'Appearance & Editor',
+    language: 'Language / 界面语言',
+    theme: 'Theme',
+    themeDark: 'Obsidian Dark',
+    themeLight: 'Obsidian Light',
+    fontFamily: 'Font stack (ClearType)',
+    fontSystem: 'Segoe UI + Microsoft YaHei UI',
+    fontYahei: 'Microsoft YaHei UI first',
+    fontMono: 'Cascadia Mono / Consolas',
+    fontSize: (px) => `Font size (${px}px)`,
+    editorMaxWidth: (px) => `Editor max width (${px}px)`,
+    autoUpdateLinks: 'Update Wiki Links on rename'
+  },
+  vaultSwitcher: {
+    title: 'Manage Vaults',
+    recentTitle: 'Recent Vaults',
+    noRecent: 'No recent vaults yet. Open or create a vault on the right.',
+    currentBadge: 'Current',
+    removeRecent: 'Remove from list',
+    openSectionTitle: 'Open folder as vault',
+    openSectionDesc: 'Choose an existing folder of Markdown notes to scan and open.',
+    openBtn: 'Open',
+    createSectionTitle: 'Create new vault',
+    createSectionDesc: 'Create a new empty vault folder under the selected parent directory.',
+    vaultNameLabel: 'Vault name',
+    vaultNamePlaceholder: 'e.g. MyNotes',
+    locationLabel: 'Location',
+    locationPlaceholder: 'Select parent folder...',
+    browseBtn: 'Browse',
+    previewPrefix: 'Path: ',
+    createBtn: 'Create & Open',
+    creatingBtn: 'Creating...',
+    missingLocation: 'Please select a parent folder first',
+    invalidVaultName: 'Please enter a valid folder name'
+  },
+  toasts: {
+    saveFailed: (err) => `Save failed: ${err}`,
+    openNoteFailed: (err) => `Failed to open note: ${err}`,
+    openVaultFailed: 'Failed to open vault',
+    createVaultFailed: 'Failed to create vault',
+    createdVault: (name) => `Created and opened vault "${name}"`,
+    overwroteMine: 'Overwrote disk file with current editor content',
+    reloadedDisk: 'Reloaded content from disk',
+    cannotCreateNote: (target, reason) => `Cannot create note "${target}": ${reason}`,
+    createNoteFailed: 'Failed to create note',
+    createdNote: (relPath) => `Created note ${relPath}`,
+    renamedWithLinks: (count) => `Renamed and updated ${count} Wiki Link(s)`,
+    deleteFailed: 'Delete failed',
+    movedToTrash: 'Moved to Recycle Bin',
+    invalidFilename: 'Invalid file name'
+  },
+  editor: {
+    properties: (count) => `Properties (${count})`,
+    editYaml: 'Edit YAML',
+    noProperties: 'No properties',
+    yamlError: (err) => `YAML parse warning: ${err}`,
+    clickEditLatex: 'Click to edit LaTeX',
+    unsupportedImg: (target) => `Unsupported image protocol: ${target}`,
+    missingImg: (target) => `Image not found: ${target}`,
+    copy: 'Copy',
+    copied: 'Copied ✓',
+    openWiki: (target) => `Open ${target}`,
+    createWiki: (target) => `Click to create and open "${target}"`,
+    completionNoteCount: (count) => `${count} ${count === 1 ? 'note' : 'notes'}`,
+    completionAliasPrefix: (stem) => `Alias → ${stem}`
+  }
+}
+
+export function getMessages(lang: UILanguage): AppMessages {
+  return lang === 'en' ? EN_MESSAGES : ZH_MESSAGES
 }
 
 
@@ -9160,6 +10221,253 @@ FILE: src/renderer/src/styles/layout.css
   color: var(--danger);
 }
 
+/* Vault Switcher Modal */
+.vault-switcher-modal {
+  width: 720px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 48px);
+  border-radius: 10px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.vault-switcher-header {
+  height: 44px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-titlebar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vault-switcher-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.vault-switcher-body {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  min-height: 360px;
+  overflow: hidden;
+}
+
+.vault-switcher-recent {
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.vault-switcher-section-label {
+  padding: 12px 14px 8px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.vault-switcher-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vault-switcher-empty {
+  padding: 16px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 18px;
+}
+
+.vault-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  padding: 2px 4px 2px 2px;
+  border: 1px solid transparent;
+}
+
+.vault-recent-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.vault-recent-item.is-current {
+  background-color: var(--bg-active);
+  border-color: var(--accent-border);
+}
+
+.vault-recent-open-btn {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vault-recent-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vault-recent-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-current-badge {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background-color: var(--accent);
+  color: #ffffff;
+  line-height: 16px;
+  flex-shrink: 0;
+}
+
+.vault-recent-path {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-recent-remove {
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.vault-recent-remove:hover {
+  opacity: 1;
+}
+
+.vault-switcher-actions {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.vault-action-card {
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.vault-action-card.is-create {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.vault-action-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vault-action-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.vault-action-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 18px;
+}
+
+.vault-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vault-field-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.vault-field-input {
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.vault-field-input:focus {
+  border-color: var(--accent);
+}
+
+.vault-location-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vault-location-row .btn-small {
+  height: 30px;
+  white-space: nowrap;
+}
+
+.vault-path-preview {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-form-error {
+  padding: 6px 10px;
+  border-radius: 5px;
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.vault-create-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
 
 ================================================
 FILE: src/renderer/src/styles/tokens.css
@@ -9303,7 +10611,7 @@ select {
 ================================================
 FILE: src/shared/markdownParser.ts
 ================================================
-import type { HeadingMeta, NoteMeta, OutgoingLink, TagTreeNode } from './types'
+import type { HeadingMeta, NoteMeta, OutgoingLink, TagTreeNode, UILanguage } from './types'
 
 export interface FileNameValidationResult {
   valid: boolean
@@ -9325,22 +10633,42 @@ const WINDOWS_FORBIDDEN_RE = /[<>:"/\\|?*\x00-\x1f]/
 const WINDOWS_RESERVED_RE = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
-export function validateFileName(name: string): FileNameValidationResult {
+export function validateFileName(
+  name: string,
+  lang: UILanguage = 'zh'
+): FileNameValidationResult {
+  const isEn = lang === 'en'
   if (!name || name.trim().length === 0) {
-    return { valid: false, error: '名称不能为空' }
+    return { valid: false, error: isEn ? 'Name cannot be empty' : '名称不能为空' }
   }
   if (name !== name.trim()) {
-    return { valid: false, error: '名称首尾不能包含空格' }
+    return {
+      valid: false,
+      error: isEn ? 'Name cannot start or end with spaces' : '名称首尾不能包含空格'
+    }
   }
   if (name.startsWith('.') || name.endsWith('.')) {
-    return { valid: false, error: '名称首尾不能包含 "."' }
+    return {
+      valid: false,
+      error: isEn ? 'Name cannot start or end with "."' : '名称首尾不能包含 "."'
+    }
   }
   if (WINDOWS_FORBIDDEN_RE.test(name)) {
-    return { valid: false, error: '不能包含非法字符 < > : " / \\ | ? *' }
+    return {
+      valid: false,
+      error: isEn
+        ? 'Cannot contain forbidden characters < > : " / \\ | ? *'
+        : '不能包含非法字符 < > : " / \\ | ? *'
+    }
   }
   const baseSegment = name.split('.')[0] ?? ''
   if (WINDOWS_RESERVED_RE.test(baseSegment)) {
-    return { valid: false, error: `"${baseSegment}" 为 Windows 系统保留名称` }
+    return {
+      valid: false,
+      error: isEn
+        ? `"${baseSegment}" is a reserved Windows device name`
+        : `"${baseSegment}" 为 Windows 系统保留名称`
+    }
   }
   return { valid: true }
 }
@@ -10323,9 +11651,11 @@ export interface DeleteResult {
 export type ThemeMode = 'dark' | 'light'
 export type FontFamilyPreset = 'system' | 'yahei' | 'mono'
 export type TreeSortMode = 'name-asc' | 'name-desc' | 'mtime-desc'
+export type UILanguage = 'zh' | 'en'
 
 export interface AppSettings {
   theme: ThemeMode
+  language: UILanguage
   fontFamily: FontFamilyPreset
   fontSize: number
   editorMaxWidth: number
@@ -10357,6 +11687,8 @@ export interface VaultApi {
   getInitialState(): Promise<InitialState>
   pickVaultFolder(): Promise<string | null>
   openVault(vaultPath: string): Promise<OpenVaultResult>
+  createVault(parentDir: string, name: string): Promise<OpenVaultResult>
+  removeRecentVault(vaultPath: string): Promise<string[]>
   getTree(): Promise<FileTreeNode[]>
   getIndex(): Promise<VaultIndexSnapshot>
   getBacklinks(relPath: string): Promise<BacklinkItem[]>
@@ -10435,6 +11767,13 @@ describe('validateFileName', () => {
     assert.equal(validateFileName('nul.md').valid, false)
     assert.equal(validateFileName('Com1').valid, false)
     assert.equal(validateFileName('lpt9.txt').valid, false)
+
+    const enEmpty = validateFileName('', 'en')
+    assert.equal(enEmpty.valid, false)
+    assert.match(enEmpty.error ?? '', /empty/i)
+    const enReserved = validateFileName('CON.md', 'en')
+    assert.equal(enReserved.valid, false)
+    assert.match(enReserved.error ?? '', /reserved Windows/i)
   })
 })
 

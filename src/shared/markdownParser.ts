@@ -1,4 +1,4 @@
-import type { HeadingMeta, NoteMeta, OutgoingLink, TagTreeNode } from './types'
+import type { HeadingMeta, NoteMeta, OutgoingLink, TagTreeNode, UILanguage } from './types'
 
 export interface FileNameValidationResult {
   valid: boolean
@@ -20,22 +20,42 @@ const WINDOWS_FORBIDDEN_RE = /[<>:"/\\|?*\x00-\x1f]/
 const WINDOWS_RESERVED_RE = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i
 const NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
-export function validateFileName(name: string): FileNameValidationResult {
+export function validateFileName(
+  name: string,
+  lang: UILanguage = 'zh'
+): FileNameValidationResult {
+  const isEn = lang === 'en'
   if (!name || name.trim().length === 0) {
-    return { valid: false, error: '名称不能为空' }
+    return { valid: false, error: isEn ? 'Name cannot be empty' : '名称不能为空' }
   }
   if (name !== name.trim()) {
-    return { valid: false, error: '名称首尾不能包含空格' }
+    return {
+      valid: false,
+      error: isEn ? 'Name cannot start or end with spaces' : '名称首尾不能包含空格'
+    }
   }
   if (name.startsWith('.') || name.endsWith('.')) {
-    return { valid: false, error: '名称首尾不能包含 "."' }
+    return {
+      valid: false,
+      error: isEn ? 'Name cannot start or end with "."' : '名称首尾不能包含 "."'
+    }
   }
   if (WINDOWS_FORBIDDEN_RE.test(name)) {
-    return { valid: false, error: '不能包含非法字符 < > : " / \\ | ? *' }
+    return {
+      valid: false,
+      error: isEn
+        ? 'Cannot contain forbidden characters < > : " / \\ | ? *'
+        : '不能包含非法字符 < > : " / \\ | ? *'
+    }
   }
   const baseSegment = name.split('.')[0] ?? ''
   if (WINDOWS_RESERVED_RE.test(baseSegment)) {
-    return { valid: false, error: `"${baseSegment}" 为 Windows 系统保留名称` }
+    return {
+      valid: false,
+      error: isEn
+        ? `"${baseSegment}" is a reserved Windows device name`
+        : `"${baseSegment}" 为 Windows 系统保留名称`
+    }
   }
   return { valid: true }
 }

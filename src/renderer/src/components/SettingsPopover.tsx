@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import type { AppSettings, FontFamilyPreset, ThemeMode } from '@shared/types'
+import type { AppSettings, FontFamilyPreset, ThemeMode, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 interface SettingsPopoverProps {
   settings: AppSettings
@@ -13,6 +14,7 @@ export function SettingsPopover({
   onClose
 }: SettingsPopoverProps) {
   const popRef = useRef<HTMLDivElement | null>(null)
+  const t = getMessages(settings.language).settings
 
   useEffect(() => {
     const onDown = (e: MouseEvent): void => {
@@ -33,35 +35,48 @@ export function SettingsPopover({
 
   return (
     <div ref={popRef} className="settings-popover" role="dialog">
-      <div className="settings-title">外观与编辑器设置</div>
+      <div className="settings-title">{t.title}</div>
 
       <label className="setting-row">
-        <span>主题模式</span>
+        <span>{t.language}</span>
+        <select
+          className="setting-select"
+          data-testid="language-select"
+          value={settings.language}
+          onChange={(e) => onUpdate({ language: e.target.value as UILanguage })}
+        >
+          <option value="zh">中文 (简体)</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+
+      <label className="setting-row">
+        <span>{t.theme}</span>
         <select
           className="setting-select"
           value={settings.theme}
           onChange={(e) => onUpdate({ theme: e.target.value as ThemeMode })}
         >
-          <option value="dark">Obsidian Dark</option>
-          <option value="light">Obsidian Light</option>
+          <option value="dark">{t.themeDark}</option>
+          <option value="light">{t.themeLight}</option>
         </select>
       </label>
 
       <label className="setting-row">
-        <span>字体方案 (Windows 清晰度)</span>
+        <span>{t.fontFamily}</span>
         <select
           className="setting-select"
           value={settings.fontFamily}
           onChange={(e) => onUpdate({ fontFamily: e.target.value as FontFamilyPreset })}
         >
-          <option value="system">Segoe UI + 微软雅黑 UI</option>
-          <option value="yahei">微软雅黑 UI 优先</option>
-          <option value="mono">Cascadia Mono / Consolas</option>
+          <option value="system">{t.fontSystem}</option>
+          <option value="yahei">{t.fontYahei}</option>
+          <option value="mono">{t.fontMono}</option>
         </select>
       </label>
 
       <label className="setting-row">
-        <span>正文字号 ({settings.fontSize}px)</span>
+        <span>{t.fontSize(settings.fontSize)}</span>
         <div className="setting-range-group">
           <input
             type="range"
@@ -75,7 +90,7 @@ export function SettingsPopover({
       </label>
 
       <label className="setting-row">
-        <span>正文最大宽度 ({settings.editorMaxWidth}px)</span>
+        <span>{t.editorMaxWidth(settings.editorMaxWidth)}</span>
         <div className="setting-range-group">
           <input
             type="range"
@@ -89,7 +104,7 @@ export function SettingsPopover({
       </label>
 
       <label className="setting-row">
-        <span>重命名时同步更新 Wiki Link</span>
+        <span>{t.autoUpdateLinks}</span>
         <input
           type="checkbox"
           checked={settings.autoUpdateLinksOnRename}

@@ -102,9 +102,11 @@ export interface DeleteResult {
 export type ThemeMode = 'dark' | 'light'
 export type FontFamilyPreset = 'system' | 'yahei' | 'mono'
 export type TreeSortMode = 'name-asc' | 'name-desc' | 'mtime-desc'
+export type UILanguage = 'zh' | 'en'
 
 export interface AppSettings {
   theme: ThemeMode
+  language: UILanguage
   fontFamily: FontFamilyPreset
   fontSize: number
   editorMaxWidth: number
@@ -136,6 +138,8 @@ export interface VaultApi {
   getInitialState(): Promise<InitialState>
   pickVaultFolder(): Promise<string | null>
   openVault(vaultPath: string): Promise<OpenVaultResult>
+  createVault(parentDir: string, name: string): Promise<OpenVaultResult>
+  removeRecentVault(vaultPath: string): Promise<string[]>
   getTree(): Promise<FileTreeNode[]>
   getIndex(): Promise<VaultIndexSnapshot>
   getBacklinks(relPath: string): Promise<BacklinkItem[]>

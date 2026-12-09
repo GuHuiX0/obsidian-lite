@@ -11,7 +11,8 @@ import {
   FolderPlus
 } from './Icons'
 import { validateFileName } from '@shared/markdownParser'
-import type { FileTreeNode, RenameResult, TreeSortMode } from '@shared/types'
+import type { FileTreeNode, RenameResult, TreeSortMode, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 import type { ContextMenuTarget } from './ContextMenu'
 
 interface CreatingDraft {
@@ -20,6 +21,7 @@ interface CreatingDraft {
 }
 
 interface FileTreeProps {
+  language: UILanguage
   tree: FileTreeNode[]
   activeNoteRelPath: string | null
   expandedFolders: Set<string>
@@ -101,6 +103,7 @@ function flattenVisible(
 }
 
 export function FileTree({
+  language,
   tree,
   activeNoteRelPath,
   expandedFolders,
@@ -116,6 +119,7 @@ export function FileTree({
   externalCreateCommand,
   externalRenameCommand
 }: FileTreeProps) {
+  const t = getMessages(language).fileTree
   const [sortMode, setSortMode] = useState<TreeSortMode>('name-asc')
   const [focusedRelPath, setFocusedRelPath] = useState<string | null>(activeNoteRelPath)
   const [creating, setCreating] = useState<CreatingDraft | null>(null)
@@ -169,7 +173,7 @@ export function FileTree({
     }
     setRenamingRelPath(null)
     setCreating({ kind, parentRelDir })
-    setDraftName(kind === 'file' ? 'Untitled' : 'New Folder')
+    setDraftName(kind === 'file' ? t.defaultNoteName : t.defaultFolderName)
     setInlineError(null)
   }
 
@@ -201,9 +205,9 @@ export function FileTree({
           ? trimmed.slice(0, -3)
           : trimmed
 
-    const check = validateFileName(candidate)
+    const check = validateFileName(candidate, language)
     if (!check.valid) {
-      setInlineError(check.error ?? '名称无效')
+      setInlineError(check.error ?? t.invalidName)
       return
     }
 
@@ -215,7 +219,7 @@ export function FileTree({
             ? await onCreateNote(creating.parentRelDir, candidate)
             : await onCreateFolder(creating.parentRelDir, candidate)
         if (!res.ok) {
-          setInlineError(res.error ?? '创建失败')
+          setInlineError(res.error ?? t.createFailed)
           return
         }
         cancelInline()
@@ -227,7 +231,7 @@ export function FileTree({
       } else if (renamingRelPath) {
         const res = await onRenameItem(renamingRelPath, candidate)
         if (!res.ok) {
-          setInlineError(res.error ?? '重命名失败')
+          setInlineError(res.error ?? t.renameFailed)
           return
         }
         cancelInline()
@@ -248,10 +252,10 @@ export function FileTree({
 
   const sortTitle =
     sortMode === 'name-asc'
-      ? '排序：名称 A → Z'
+      ? t.sortAsc
       : sortMode === 'name-desc'
-        ? '排序：名称 Z → A'
-        : '排序：最近修改'
+        ? t.sortDesc
+        : t.sortMtime
 
   const handleTreeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (creating || renamingRelPath) return
@@ -453,7 +457,7 @@ export function FileTree({
           <button
             type="button"
             className="icon-btn"
-            title="新建笔记"
+            title={t.newNote}
             onClick={() => startCreate('file', '')}
           >
             <FilePlus size={15} />
@@ -461,7 +465,7 @@ export function FileTree({
           <button
             type="button"
             className="icon-btn"
-            title="新建文件夹"
+            title={t.newFolder}
             onClick={() => startCreate('folder', '')}
           >
             <FolderPlus size={15} />
@@ -480,7 +484,7 @@ export function FileTree({
           <button
             type="button"
             className="icon-btn"
-            title="全部折叠"
+            title={t.collapseAll}
             onClick={onCollapseAll}
           >
             <ChevronsDownUp size={15} />
@@ -504,9 +508,7 @@ export function FileTree({
         }}
       >
         {sortedTree.length === 0 && !creating ? (
-          <div className="tree-empty-hint">
-            当前 Vault 暂无 .md 笔记，点击左上角新建或右键创建。
-          </div>
+          <div className="tree-empty-hint">{t.emptyHint}</div>
         ) : (
           renderNodes(sortedTree, 0, '')
         )}

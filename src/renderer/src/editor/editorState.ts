@@ -1,9 +1,10 @@
 import { Facet, StateEffect, StateField } from '@codemirror/state'
-import type { VaultIndexSnapshot } from '@shared/types'
+import type { UILanguage, VaultIndexSnapshot } from '@shared/types'
 
 export interface VaultEditorContext {
   index: VaultIndexSnapshot
   noteRelPath: string
+  language: UILanguage
 }
 
 export interface EditorCallbacks {
@@ -26,7 +27,8 @@ export const setComposingEffect = StateEffect.define<boolean>()
 export const vaultContextField = StateField.define<VaultEditorContext>({
   create: () => ({
     index: EMPTY_INDEX_SNAPSHOT,
-    noteRelPath: ''
+    noteRelPath: '',
+    language: 'zh'
   }),
   update(value, tr) {
     for (const effect of tr.effects) {

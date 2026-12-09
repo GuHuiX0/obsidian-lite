@@ -14,6 +14,8 @@ import {
   parseWikiLinkRaw,
   resolveWikiTarget
 } from '@shared/markdownParser'
+import type { UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 import {
   composingStateField,
   type EditorCallbacks,
@@ -86,16 +88,22 @@ class HorizontalRuleWidget extends WidgetType {
 class CodeCopyWidget extends WidgetType {
   constructor(
     private readonly codeText: string,
-    private readonly lang: string
+    private readonly lang: string,
+    private readonly language: UILanguage
   ) {
     super()
   }
 
   eq(other: CodeCopyWidget): boolean {
-    return this.codeText === other.codeText && this.lang === other.lang
+    return (
+      this.codeText === other.codeText &&
+      this.lang === other.lang &&
+      this.language === other.language
+    )
   }
 
   toDOM(): HTMLElement {
+    const t = getMessages(this.language).editor
     const box = document.createElement('span')
     box.className = 'cm-md-code-toolbar'
 
@@ -109,15 +117,15 @@ class CodeCopyWidget extends WidgetType {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'cm-md-code-copy'
-    btn.textContent = 'Copy'
+    btn.textContent = t.copy
     btn.addEventListener('mousedown', (e) => {
       e.preventDefault()
       e.stopPropagation()
       void navigator.clipboard.writeText(this.codeText).then(() => {
-        btn.textContent = 'Copied ✓'
+        btn.textContent = t.copied
         btn.classList.add('is-copied')
         setTimeout(() => {
-          btn.textContent = 'Copy'
+          btn.textContent = t.copy
           btn.classList.remove('is-copied')
         }, 1500)
       })
@@ -137,6 +145,7 @@ class WikiLinkWidget extends WidgetType {
     private readonly target: string,
     private readonly heading: string | undefined,
     private readonly resolved: boolean,
+    private readonly language: UILanguage,
     private readonly callbacks: EditorCallbacks
   ) {
     super()
@@ -147,17 +156,18 @@ class WikiLinkWidget extends WidgetType {
       this.display === other.display &&
       this.target === other.target &&
       this.heading === other.heading &&
-      this.resolved === other.resolved
+      this.resolved === other.resolved &&
+      this.language === other.language
     )
   }
 
   toDOM(): HTMLElement {
+    const t = getMessages(this.language).editor
     const span = document.createElement('span')
     span.className = `cm-md-wikilink${this.resolved ? '' : ' is-unresolved'}`
     span.textContent = this.display
-    span.title = this.resolved
-      ? `打开 ${this.target}${this.heading ? '#' + this.heading : ''}`
-      : `点击创建并打开 "${this.target}"`
+    const fullTarget = `${this.target}${this.heading ? '#' + this.heading : ''}`
+    span.title = this.resolved ? t.openWiki(fullTarget) : t.createWiki(this.target)
     span.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return
       e.preventDefault()
@@ -370,7 +380,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
 
           decorations.push(
             Decoration.widget({
-              widget: new CodeCopyWidget(codeBody, lang),
+              widget: new CodeCopyWidget(codeBody, lang, ctx.language),
               side: 1
             }).range(startLine.to)
           )
@@ -643,6 +653,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
                 parsed.target,
                 parsed.heading,
                 resolved !== null,
+                ctx.language,
                 callbacks
               )
             }).range(from, to)

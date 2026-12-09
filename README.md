@@ -3,7 +3,8 @@
 面向 Windows 11 的极简 Markdown 桌面笔记应用，基于 `Electron` + `React` + `TypeScript` + `CodeMirror 6` 构建，并经过极限精简，去除所有非必要第三方依赖：
 
 - **零冗余依赖**：构建采用原生 `esbuild` 脚本，测试采用 Node.js 内置 `node:test`，图标、frontmatter YAML 解析与代码块 syntax highlighting 均为内置纯 TS 实现（移除了 `electron-vite`、`vite`、`vitest`、`electron-builder`、`lucide-react`、`yaml` 与 `@codemirror/language-data`）。
-- **文件管理与交互流畅感**：Obsidian 风格左侧树形文件浏览器，支持子文件夹展开/折叠、当前打开笔记高亮与自动定位、inline 新建与重命名、键盘导航（方向键 / `Enter` / `F2` / `Delete`）、右键菜单与系统 `Recycle Bin` 安全删除。
+- **文件管理与交互流畅感**：Obsidian 风格左侧树形文件浏览器，支持子文件夹展开/折叠、当前打开笔记高亮与自动定位、inline 新建与重命名、键盘导航（方向键 / `Enter` / `F2` / `Delete`）、右键菜单、系统 `Recycle Bin` 安全删除、以及 Obsidian 风格 **Vault Switcher**（切换最近 Vault / 打开文件夹 / 一键新建空 Vault）。
+- **中英双语界面**：右上角设置面板支持实时切换 **中文 (简体)** / **English** 界面语言并持久化保存。
 - **CodeMirror 6 Live Preview**：支持标题（H1–H6）、粗体/斜体/删除线/高亮（`==...==`）、行内代码、代码块（语言标签、语法高亮与一键 Copy）、引用块、分割线、可点击切换的 task `checkbox`（`- [ ]` / `- [x]`）、GFM `table` 预览与单元格定位、Inline/Display `KaTeX` 数学公式、本地图片内联预览（`![[img.png]]` 与 `![alt](path)`）、以及可折叠 `YAML frontmatter` Properties 卡片。支持中文 `IME composition` 保护与 `Source Mode` 一键切换。
 - **Wiki Links & Tags**：内存级实时索引（无 database），支持 `[[Note]]` / `[[Note#Heading|Alias]]` 跳转与自动新建、`[[` 与 `#` `autocomplete`、右侧底部 `Linked mentions` backlinks 面板、重命名自动同步全库 `[[wiki link]]`、以及左侧嵌套 `#tag` 面板与点击过滤。
 - **数据可靠性与 Windows ClearType 渲染**：保存采用 `atomic write`（同目录临时文件 + `rename`）与 `SHA-256` 外部修改冲突保护；禁用会导致 `ClearType` 退化的半透明、`backdrop-filter` 与编辑器 `transform`，并锁定 100% WebView zoom 与 `Per-Monitor DPI` 支持。
@@ -20,6 +21,7 @@
 | 快捷键 | 功能 |
 | --- | --- |
 | `Ctrl+O` | 打开 Quick Switcher（搜索笔记名、路径或 `alias`，支持回车新建） |
+| `Ctrl+Shift+O` | 打开 Vault Switcher（切换 / 新建 Vault） |
 | `Ctrl+E` | 切换 `Live Preview` / `Source Mode` |
 | `Ctrl+S` | 立即保存当前笔记（默认也会在停止输入 600ms 后自动保存） |
 | `Ctrl+N` | 在左侧文件树新建笔记 |

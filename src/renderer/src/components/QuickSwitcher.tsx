@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { validateFileName } from '@shared/markdownParser'
-import type { NoteMeta } from '@shared/types'
+import type { NoteMeta, UILanguage } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 
 interface QuickSwitcherProps {
+  language: UILanguage
   notes: Record<string, NoteMeta>
   onClose: () => void
   onOpenNote: (relPath: string) => void
@@ -24,6 +26,7 @@ function fuzzyScore(text: string, query: string): number {
 }
 
 export function QuickSwitcher({
+  language,
   notes,
   onClose,
   onOpenNote,
@@ -32,6 +35,7 @@ export function QuickSwitcher({
   const [query, setQuery] = useState('')
   const [selectedIdx, setSelectedIdx] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const t = getMessages(language).quickSwitcher
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -62,7 +66,7 @@ export function QuickSwitcher({
   const exactExists = results.some(
     (r) => r.meta.stem.toLowerCase() === trimmed.toLowerCase()
   )
-  const canCreate = trimmed.length > 0 && !exactExists && validateFileName(trimmed).valid
+  const canCreate = trimmed.length > 0 && !exactExists && validateFileName(trimmed, language).valid
   const totalCount = results.length + (canCreate ? 1 : 0)
 
   useEffect(() => {
@@ -91,7 +95,7 @@ export function QuickSwitcher({
           ref={inputRef}
           type="text"
           className="quick-switcher-input"
-          placeholder="搜索笔记名称、路径或 alias... (Enter 打开或新建)"
+          placeholder={t.placeholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -120,7 +124,7 @@ export function QuickSwitcher({
             >
               <span className="quick-switcher-stem">{item.meta.stem}</span>
               <span className="quick-switcher-folder">
-                {item.meta.folder || 'Vault root'}
+                {item.meta.folder || t.vaultRoot}
               </span>
             </button>
           ))}
@@ -130,12 +134,12 @@ export function QuickSwitcher({
               className={`quick-switcher-item${selectedIdx === results.length ? ' is-selected' : ''}`}
               onClick={() => handleSelect(results.length)}
             >
-              <span className="quick-switcher-stem">创建笔记: {trimmed}.md</span>
-              <span className="quick-switcher-folder">New note</span>
+              <span className="quick-switcher-stem">{t.createNote(trimmed)}</span>
+              <span className="quick-switcher-folder">{t.newNoteTag}</span>
             </button>
           )}
           {totalCount === 0 && (
-            <div className="tree-empty-hint">未找到匹配的笔记</div>
+            <div className="tree-empty-hint">{t.noMatch}</div>
           )}
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Files, Hash } from './Icons'
-import type { FileTreeNode, RenameResult, VaultIndexSnapshot } from '@shared/types'
+import type { FileTreeNode, RenameResult, UILanguage, VaultIndexSnapshot } from '@shared/types'
+import { getMessages } from '@renderer/i18n'
 import type { ContextMenuTarget } from './ContextMenu'
 import { FileTree } from './FileTree'
 import { TagPane } from './TagPane'
@@ -8,6 +9,7 @@ import { TagPane } from './TagPane'
 export type SidebarTab = 'files' | 'tags'
 
 interface SidebarProps {
+  language: UILanguage
   visible: boolean
   activeTab: SidebarTab
   onTabChange: (tab: SidebarTab) => void
@@ -33,7 +35,7 @@ interface SidebarProps {
   onRenameItem: (relPath: string, newName: string) => Promise<RenameResult>
   onRequestDelete: (relPath: string, kind: 'file' | 'folder') => void
   onOpenContextMenu: (target: ContextMenuTarget) => void
-  onSwitchVault: () => void
+  onOpenVaultSwitcher: () => void
   externalCreateCommand?: { seq: number; kind: 'file' | 'folder'; parentRelDir: string } | null
   externalRenameCommand?: { seq: number; relPath: string } | null
 }
@@ -41,6 +43,7 @@ interface SidebarProps {
 const WIDTH_STORAGE_KEY = 'obsidian-lite:sidebar-width'
 
 export function Sidebar({
+  language,
   visible,
   activeTab,
   onTabChange,
@@ -60,7 +63,7 @@ export function Sidebar({
   onRenameItem,
   onRequestDelete,
   onOpenContextMenu,
-  onSwitchVault,
+  onOpenVaultSwitcher,
   externalCreateCommand,
   externalRenameCommand
 }: SidebarProps) {
@@ -69,6 +72,7 @@ export function Sidebar({
     return Number.isFinite(saved) && saved >= 180 && saved <= 460 ? saved : 260
   })
   const [dragging, setDragging] = useState(false)
+  const t = getMessages(language).sidebar
 
   useEffect(() => {
     if (!dragging) return
@@ -88,7 +92,9 @@ export function Sidebar({
 
   if (!visible) return null
 
-  const vaultName = vaultPath ? vaultPath.split(/[\\/]/).filter(Boolean).pop() ?? vaultPath : '未选择 Vault'
+  const vaultName = vaultPath
+    ? vaultPath.split(/[\\/]/).filter(Boolean).pop() ?? vaultPath
+    : t.noVault
 
   return (
     <>
@@ -100,7 +106,7 @@ export function Sidebar({
             onClick={() => onTabChange('files')}
           >
             <Files size={14} />
-            <span>文件</span>
+            <span>{t.filesTab}</span>
           </button>
           <button
             type="button"
@@ -108,13 +114,14 @@ export function Sidebar({
             onClick={() => onTabChange('tags')}
           >
             <Hash size={14} />
-            <span>标签 ({index.allTags.length})</span>
+            <span>{t.tagsTab(index.allTags.length)}</span>
           </button>
         </div>
 
         <div className="sidebar-panel-content">
           {activeTab === 'files' ? (
             <FileTree
+              language={language}
               tree={tree}
               activeNoteRelPath={activeNoteRelPath}
               expandedFolders={expandedFolders}
@@ -132,6 +139,7 @@ export function Sidebar({
             />
           ) : (
             <TagPane
+              language={language}
               tagTree={index.tagTree}
               notes={index.notes}
               selectedTag={selectedTag}
@@ -145,8 +153,8 @@ export function Sidebar({
           <span className="vault-name-label" title={vaultPath ?? ''}>
             {vaultName}
           </span>
-          <button type="button" className="vault-switch-btn" onClick={onSwitchVault}>
-            切换 Vault
+          <button type="button" className="vault-switch-btn" onClick={onOpenVaultSwitcher}>
+            {t.manageVaults}
           </button>
         </div>
       </aside>

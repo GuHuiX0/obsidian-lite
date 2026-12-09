@@ -11,9 +11,12 @@ import {
   Square,
   X
 } from './Icons'
+import type { UILanguage } from '@shared/types'
 import type { SaveStatus } from '@renderer/hooks/useVault'
+import { getMessages } from '@renderer/i18n'
 
 interface TitleBarProps {
+  language: UILanguage
   sidebarOpen: boolean
   onToggleSidebar: () => void
   canGoBack: boolean
@@ -31,6 +34,7 @@ interface TitleBarProps {
 }
 
 export function TitleBar({
+  language,
   sidebarOpen,
   onToggleSidebar,
   canGoBack,
@@ -46,16 +50,18 @@ export function TitleBar({
   onToggleSettings,
   isMaximized
 }: TitleBarProps) {
+  const m = getMessages(language)
+  const t = m.titleBar
   const parts = activeNoteRelPath ? activeNoteRelPath.split('/') : []
 
   const saveLabel =
     saveStatus === 'saving'
-      ? '保存中...'
+      ? m.saveBadge.saving
       : saveStatus === 'dirty'
-        ? '未保存'
+        ? m.saveBadge.dirty
         : saveStatus === 'conflict'
-          ? '存在冲突'
-          : '已保存'
+          ? m.saveBadge.conflict
+          : m.saveBadge.saved
 
   return (
     <header className="titlebar">
@@ -63,7 +69,7 @@ export function TitleBar({
         <button
           type="button"
           className={`icon-btn${sidebarOpen ? ' is-active' : ''}`}
-          title="切换侧边栏 (Ctrl+\\)"
+          title={t.toggleSidebar}
           onClick={onToggleSidebar}
         >
           <PanelLeft size={15} />
@@ -71,7 +77,7 @@ export function TitleBar({
         <button
           type="button"
           className="icon-btn"
-          title="后退 (Alt+Left)"
+          title={t.back}
           disabled={!canGoBack}
           onClick={onGoBack}
         >
@@ -80,7 +86,7 @@ export function TitleBar({
         <button
           type="button"
           className="icon-btn"
-          title="前进 (Alt+Right)"
+          title={t.forward}
           disabled={!canGoForward}
           onClick={onGoForward}
         >
@@ -96,14 +102,19 @@ export function TitleBar({
                 const isLast = idx === parts.length - 1
                 const label = isLast ? part.replace(/\.md$/i, '') : part
                 return (
-                  <span key={`${part}-${idx}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span
+                    key={`${part}-${idx}`}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     {idx > 0 && <span className="breadcrumb-sep">/</span>}
                     <span className={`breadcrumb-part${isLast ? ' is-active' : ''}`}>{label}</span>
                   </span>
                 )
               })}
             </div>
-            <span className={`save-badge${saveStatus === 'dirty' || saveStatus === 'conflict' ? ' is-dirty' : ''}`}>
+            <span
+              className={`save-badge${saveStatus === 'dirty' || saveStatus === 'conflict' ? ' is-dirty' : ''}`}
+            >
               {saveLabel}
             </span>
           </>
@@ -116,17 +127,17 @@ export function TitleBar({
         <button
           type="button"
           className={`mode-pill-btn${livePreview ? ' is-live' : ''}`}
-          title="切换 Live Preview / Source Mode (Ctrl+E)"
+          title={t.toggleMode}
           onClick={onToggleLivePreview}
         >
           {livePreview ? <Eye size={13} /> : <Code2 size={13} />}
-          <span>{livePreview ? 'Live Preview' : 'Source'}</span>
+          <span>{livePreview ? t.livePreview : t.sourceMode}</span>
         </button>
 
         <button
           type="button"
           className="icon-btn"
-          title="Quick Switcher (Ctrl+O)"
+          title={t.quickSwitcher}
           onClick={onOpenQuickSwitcher}
         >
           <Search size={15} />
@@ -135,7 +146,7 @@ export function TitleBar({
         <button
           type="button"
           className={`icon-btn${settingsOpen ? ' is-active' : ''}`}
-          title="设置"
+          title={t.settings}
           onClick={onToggleSettings}
         >
           <SlidersHorizontal size={15} />
@@ -145,7 +156,7 @@ export function TitleBar({
           <button
             type="button"
             className="win-btn"
-            aria-label="最小化"
+            aria-label={t.minimize}
             onClick={() => void window.vaultApi.minimizeWindow()}
           >
             <Minus size={14} />
@@ -153,7 +164,7 @@ export function TitleBar({
           <button
             type="button"
             className="win-btn"
-            aria-label={isMaximized ? '还原' : '最大化'}
+            aria-label={isMaximized ? t.restore : t.maximize}
             onClick={() => void window.vaultApi.toggleMaximizeWindow()}
           >
             {isMaximized ? <Copy size={12} /> : <Square size={12} />}
@@ -161,7 +172,7 @@ export function TitleBar({
           <button
             type="button"
             className="win-btn is-close"
-            aria-label="关闭"
+            aria-label={t.close}
             onClick={() => void window.vaultApi.closeWindow()}
           >
             <X size={15} />
