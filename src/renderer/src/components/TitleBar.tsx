@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  BrandIcon,
   Code2,
   Copy,
   Eye,
@@ -66,6 +67,9 @@ export function TitleBar({
   return (
     <header className="titlebar">
       <div className="titlebar-left">
+        <span className="titlebar-brand" title="Obsidian Lite">
+          <BrandIcon size={16} />
+        </span>
         <button
           type="button"
           className={`icon-btn${sidebarOpen ? ' is-active' : ''}`}

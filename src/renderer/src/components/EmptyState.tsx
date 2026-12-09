@@ -1,4 +1,4 @@
-import { FilePlus, FolderOpen, FolderPlus } from './Icons'
+import { BrandIcon, FilePlus, FolderOpen, FolderPlus } from './Icons'
 import type { UILanguage } from '@shared/types'
 import { getMessages } from '@renderer/i18n'
 
@@ -25,8 +25,9 @@ export function EmptyState({
   return (
     <div className="empty-state">
       <div className="empty-card">
-        <h2 className="empty-title">
-          {hasVault ? t.hasVaultTitle : t.noVaultTitle}
+        <h2 className="empty-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <BrandIcon size={28} />
+          <span>{hasVault ? t.hasVaultTitle : t.noVaultTitle}</span>
         </h2>
         <p className="empty-desc">
           {hasVault ? t.hasVaultDesc : t.noVaultDesc}

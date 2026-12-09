@@ -1,4 +1,5 @@
 import { app, BrowserWindow, net, protocol, shell } from 'electron'
+import { existsSync } from 'fs'
 import { stat } from 'fs/promises'
 import path from 'path'
 import { pathToFileURL } from 'url'
@@ -99,6 +100,11 @@ async function createWindow(): Promise<void> {
 
   const bounds = clampWindowBounds(config.windowBounds)
   const bg = config.settings.theme === 'light' ? '#ffffff' : '#1e1e1e'
+  const iconPath = path.join(
+    __dirname,
+    '../assets',
+    process.platform === 'win32' ? 'icon.ico' : 'icon.png'
+  )
 
   mainWindow = new BrowserWindow({
     x: bounds.x,
@@ -110,6 +116,7 @@ async function createWindow(): Promise<void> {
     frame: false,
     titleBarStyle: 'hidden',
     backgroundColor: bg,
+    ...(existsSync(iconPath) ? { icon: iconPath } : {}),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -200,6 +207,9 @@ async function createWindow(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.obsidianlite.desktop')
+  }
   protocol.handle('vault-asset', (request) => resolveAssetResponse(request))
   await createWindow()
 

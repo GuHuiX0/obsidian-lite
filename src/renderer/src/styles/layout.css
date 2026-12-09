@@ -29,6 +29,15 @@
   -webkit-app-region: no-drag;
 }
 
+.titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 2px;
+}
+
 .titlebar-center {
   flex: 1;
   min-width: 0;

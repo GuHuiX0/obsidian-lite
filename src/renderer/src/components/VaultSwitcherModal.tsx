@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FolderOpen, FolderPlus, X } from './Icons'
+import { BrandIcon, FolderOpen, FolderPlus, X } from './Icons'
 import { validateFileName } from '@shared/markdownParser'
 import type { OpenVaultResult, UILanguage } from '@shared/types'
 import { getMessages } from '@renderer/i18n'
@@ -113,7 +113,10 @@ export function VaultSwitcherModal({
     >
       <div className="vault-switcher-modal" role="dialog" aria-modal="true">
         <div className="vault-switcher-header">
-          <h2 className="vault-switcher-title">{t.title}</h2>
+          <h2 className="vault-switcher-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <BrandIcon size={16} />
+            <span>{t.title}</span>
+          </h2>
           <button
             type="button"
             className="icon-btn"

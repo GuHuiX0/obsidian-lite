@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'fs/promises'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { tmpdir } from 'os'
 import path from 'path'
+import { pathToFileURL } from 'url'
 import { atomicWriteFile, buildFileTree, resolveSafeVaultPath } from '../src/main/vaultFs'
 import { VaultIndex } from '../src/main/vaultIndex'
 
@@ -121,5 +122,28 @@ describe('VaultIndex', () => {
     const updatedWelcome = await readFile(path.join(testVaultDir, 'Welcome.md'), 'utf8')
     assert.equal(updatedWelcome.includes('[[Architecture]]'), true)
     assert.equal(updatedWelcome.includes('[[Projects/Architecture#Specs|Design]]'), true)
+  })
+})
+
+describe('generateIcons', () => {
+  it('generates valid 256px PNG and 4-frame Windows ICO (16/32/48/256)', async () => {
+    const mod = await import(pathToFileURL(path.resolve('scripts/generate-icon.mjs')).href)
+    const assetsDir = path.join(testVaultDir, 'assets-out')
+    const { pngPath, icoPath } = mod.generateIcons(assetsDir)
+
+    const pngBuf = await readFile(pngPath)
+    assert.deepEqual([...pngBuf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+    assert.equal(pngBuf.toString('ascii', 12, 16), 'IHDR')
+    assert.equal(pngBuf.readUInt32BE(16), 256)
+    assert.equal(pngBuf.readUInt32BE(20), 256)
+
+    const icoBuf = await readFile(icoPath)
+    assert.equal(icoBuf.readUInt16LE(0), 0)
+    assert.equal(icoBuf.readUInt16LE(2), 1)
+    assert.equal(icoBuf.readUInt16LE(4), 4)
+    assert.deepEqual(
+      [icoBuf[6], icoBuf[22], icoBuf[38], icoBuf[54]],
+      [16, 32, 48, 0]
+    )
   })
 })

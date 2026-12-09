@@ -73,6 +73,13 @@ pnpm start
 pnpm start -- --vault=.\sample-vault
 ```
 
+4. （可选）在桌面创建带定制图标的快捷方式，之后即可直接双击启动而无需打开命令行：
+
+```powershell
+pnpm run create-shortcut
+# 若使用 npm：npm run create-shortcut
+```
+
 ---
 
 ## Windows 与 RDP 字体清晰度说明

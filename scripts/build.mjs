@@ -1,6 +1,7 @@
 import * as esbuild from 'esbuild'
 import { copyFileSync, mkdirSync, rmSync, watch } from 'fs'
 import path from 'path'
+import { generateIcons } from './generate-icon.mjs'
 
 const isWatch = process.argv.includes('--watch')
 const root = process.cwd()
@@ -74,6 +75,7 @@ async function run() {
     rmSync(path.resolve(root, 'out'), { recursive: true, force: true })
   }
 
+  generateIcons(path.resolve(root, 'out/assets'))
   copyHtml()
 
   if (isWatch) {

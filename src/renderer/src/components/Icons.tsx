@@ -31,6 +31,30 @@ function SvgIcon({
   )
 }
 
+export function BrandIcon({ size = 16, style, className }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#181625" stroke="#3c375e" strokeWidth="1" />
+      <path
+        d="M6.2 5.5C6.2 4.85 6.72 4.35 7.35 4.35H14.2L18.2 8.35V18.35C18.2 19 17.68 19.5 17.05 19.5H7.35C6.72 19.5 6.2 19 6.2 18.35V5.5Z"
+        fill="#f0eefb"
+      />
+      <path d="M14.2 4.35V8.35H18.2L14.2 4.35Z" fill="#a898ff" />
+      <path d="M8.1 3.6H11.6V13.8L9.85 11.9L8.1 13.8V3.6Z" fill="#7c63f6" />
+      <rect x="8.1" y="15.2" width="7.8" height="1.15" rx="0.57" fill="#b4add6" />
+      <rect x="8.1" y="17.1" width="5.4" height="1.15" rx="0.57" fill="#b4add6" />
+    </svg>
+  )
+}
+
 export function ArrowLeft(props: IconProps) {
   return (
     <SvgIcon {...props}>
